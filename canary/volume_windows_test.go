@@ -12,18 +12,21 @@ import (
 // listing carries no file id, FAT32, exFAT and ReFS, named in CANARY_VOLUMES, an expected file that
 // is untouched gives no hit and says nothing; one a regular file was moved over since the walk is read
 // as the file there; and one swapped for a link is refused, on each volume that takes a link, of
-// which there is at least one.
+// which there is at least one. On CI an unset CANARY_VOLUMES fails the test.
 //
 // What it costs when this fails: Expect fails every expected file on a FAT or exFAT stick or a Dev
 // Drive, with nothing swapped, so it cannot be used there; or a link swapped in there passes.
 func TestExpectOnAVolumeWhoseListingGivesNoFileID(t *testing.T) {
 	t.Parallel()
-	volumes := os.Getenv("CANARY_VOLUMES")
+	volumes := os.Getenv("CANARY_VOLUMES") //nolint:forbidigo // cli.config.3: the folders CI's Windows job mounts volumes at, which only the host can give, as testkit's OtherAccountVar
 	if volumes == "" {
-		t.Skip("CANARY_VOLUMES names no volume: CI's Windows job mounts them")
+		if os.Getenv("GITHUB_ACTIONS") == "true" { //nolint:forbidigo // cli.config.3: CI's own mark, so a lost CANARY_VOLUMES is red there
+			t.Fatal("CI's Windows job mounts the volumes, and CANARY_VOLUMES names none")
+		}
+		return
 	}
 	linked := 0
-	for _, vol := range strings.Split(volumes, ";") {
+	for vol := range strings.SplitSeq(volumes, ";") {
 		rec, s, _ := expectSet(t)
 		tok := s.Get("token")
 		dir := onVolume(t, vol)
