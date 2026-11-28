@@ -78,7 +78,7 @@ jobs:
       # Mounts three small volumes whose folder listing carries no file id, FAT32, exFAT and ReFS (a Dev
       # Drive's file system), each a VHD that diskpart makes, formats and mounts at a folder under the
       # runner's temp, for canary's volume_windows_test.go, which CANARY_VOLUMES names them to, ; between
-      # them. fsutil prints what each volume supports, object ids and open by file id among it.
+      # them. The test logs each volume's kind and flags, object ids among them.
       - name: mount volumes whose listing gives no file id
         if: runner.os == 'Windows'
         shell: pwsh
@@ -98,7 +98,6 @@ jobs:
             ) | Set-Content -Path $script -Encoding ascii
             diskpart /s $script
             if ($LASTEXITCODE -ne 0) { throw "diskpart could not mount a $fs volume" }
-            fsutil fsinfo volumeinfo "$at\"
             $folders += $at
           }
           "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
