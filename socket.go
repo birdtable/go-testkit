@@ -71,7 +71,7 @@ func socketDir(root string) (string, error) {
 // answer one either, as a copy of a listener does: a child another goroutine forks while the socket
 // is open holds a copy until the child's exec. syscall.ForkLock is held from the socket's open to
 // its mark close-on-exec, as the standard library holds it. look, for a test, is called with the
-// descriptor once the socket is bound and before it is closed; Socket's does nothing.
+// descriptor once the socket is bound and before closeSocket closes it; Socket's does nothing.
 func bindSocket(path string, look func(fd uintptr)) error {
 	syscall.ForkLock.RLock()
 	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
@@ -83,10 +83,10 @@ func bindSocket(path string, look func(fd uintptr)) error {
 		return err
 	}
 	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
-		return errors.Join(err, syscall.Close(fd))
+		return errors.Join(err, closeSocket(fd))
 	}
 	look(uintptr(fd))
-	if err := syscall.Close(fd); err != nil {
+	if err := closeSocket(fd); err != nil {
 		return fmt.Errorf("closing it: %w", err)
 	}
 	return nil

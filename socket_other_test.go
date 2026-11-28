@@ -22,10 +22,15 @@ func TestSocketsPlantRefusesADialWhileACopyOfItsDescriptorIsOpen(t *testing.T) {
 	path := filepath.Join(ShortDir(t), "s")
 	copied := -1
 	err := bindSocket(path, func(fd uintptr) {
+		// Copied under ForkLock and marked close-on-exec, so no child a parallel test starts keeps it.
+		syscall.ForkLock.RLock()
+		defer syscall.ForkLock.RUnlock()
 		var err error
 		if copied, err = syscall.Dup(int(fd)); err != nil {
 			t.Errorf("copying the socket's descriptor: %v", err)
+			return
 		}
+		syscall.CloseOnExec(copied)
 	})
 	if err != nil || copied < 0 {
 		t.Fatalf("bindSocket: %v, a copy of its descriptor: %d; want the socket made and copied", err, copied)

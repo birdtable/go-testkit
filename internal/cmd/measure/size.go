@@ -236,7 +236,13 @@ import (
 // there for the test that copies the descriptor, and Socket hands it a func that does nothing; the
 // ForkLock and the close-on-exec stay, as macOS has no SOCK_CLOEXEC, and without them a child forked
 // between the socket's open and its mark keeps a copy past its exec.
-const Ceiling = 8018
+//
+// Raised by 15 to 8033, by measure, for Socket's close on Windows (socket_windows.go, 7;
+// socket_other.go, 8): syscall.Close is CloseHandle there, which may not close a socket, so each system
+// has its closeSocket, closesocket on Windows and close elsewhere, with the package line, the import and
+// a doc in each. Read for removable code: syscall has no Closesocket off Windows, so the close cannot
+// be one call in socket.go.
+const Ceiling = 8033
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
