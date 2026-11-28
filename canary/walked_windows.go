@@ -52,7 +52,7 @@ func walked(root *os.Root, rel string, d fs.DirEntry, f *os.File, info fs.FileIn
 	if err != nil {
 		return err
 	}
-	if flags&fileSupportsObjectIDs != 0 {
+	if flags == 1<<31 {
 		return errNotWalked
 	}
 	return sameAtName(root, rel, info)
