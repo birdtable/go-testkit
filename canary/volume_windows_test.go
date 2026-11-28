@@ -133,7 +133,7 @@ func noIDRows(t *testing.T, where string, newDir func(*testing.T) string) bool {
 		t.Errorf("%s: an untouched expected file said %q, want nothing", where, said)
 	}
 	root, saw := swapped(t, s, newDir(t), "a file moved over it")
-	if hits, seen, err := s.file(root, "secrets.json", saw, []string{"token"}); hits != nil || !slices.Equal(seen, []string{"token"}) || err != nil {
+	if hits, seen, err := s.file(root, "secrets.json", saw, []string{"token"}); len(hits) != 0 || !slices.Equal(seen, []string{"token"}) || err != nil {
 		t.Errorf("%s: a regular file moved over the expected file: %+v, %q, %v; want the token seen there", where, hits, seen, err)
 	}
 	root, saw = swapped(t, s, newDir(t), "a link")
