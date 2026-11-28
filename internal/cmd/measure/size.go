@@ -205,7 +205,16 @@ import (
 // not name. The first stays, as os.Rename replaces a file at path on every system without a word, so
 // a plant would overwrite what the test wrote there; the second, as without it a long TMPDIR fails
 // at the listen with the system's bind error, which names no limit.
-const Ceiling = 7868
+//
+// Raised by 11 to 7879, by measure, for v0.8.0's candidate read (canary.go, 6; sizecap.go, 5).
+// Expect's doc says what the walk saw on each system, and that on a Windows volume with no object
+// ids the check may fail every expected file; file's doc names the check and points there (6, all
+// doc). Prove has fill make both sides' readers before it calls parse, through input in place of
+// side, so a fill that refuses a side stops the test before any parse (1, with input a line shorter
+// than side); its doc says so (1) and says that it proves where the cap is, not where the parse
+// stops reading (4, with a blank). Read for removable code: input is side without the parse, and
+// Prove's two calls of parse are the lines side held.
+const Ceiling = 7879
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

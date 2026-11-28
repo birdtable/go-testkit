@@ -195,10 +195,29 @@ func TestExpectRefusesAPathNotBelowTheFolderOrAnUnknownName(t *testing.T) {
 	holdsNoRun(t, s, rec.said())
 }
 
-// TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw: an expected file swapped, between the walk
-// and the open, for a link to another file in the folder that holds the value, or for that file itself,
-// is not read: it is an error, it gives no hit and it meets no expectation. A file expected nowhere is
-// read as it is found.
+// listed is the entry for name in root's top folder as Files' walk lists it, through fs.ReadDir of
+// root.FS(), so its Info is what the system's listing gives and not a stat the test took.
+func listed(t *testing.T, root *os.Root, name string) fs.DirEntry {
+	t.Helper()
+	ds, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds {
+		if d.Name() == name {
+			return d
+		}
+	}
+	t.Fatalf("the listing holds no %s", name)
+	return nil
+}
+
+// TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw: an expected file swapped, between the walk's
+// listing and the open, for a link to another file in the folder that holds the value, or for that
+// file itself moved over it, is not read: it is an error, it gives no hit and it meets no
+// expectation. The entry is the one Files' walk lists, through root.FS(): on Linux and macOS it
+// carries the stat taken as it was listed, and on Windows, on NTFS, the file's id. A file expected
+// nowhere is read as it is found.
 //
 // What it costs when this fails: a program that swaps its secrets file for a link while the check runs
 // meets the expectation with another file's bytes, and the file named is never read.
@@ -216,11 +235,7 @@ func TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = root.Close() })
-			info, err := root.Lstat("secrets.json")
-			if err != nil {
-				t.Fatal(err)
-			}
-			saw := fs.FileInfoToDirEntry(info)
+			saw := listed(t, root, "secrets.json")
 			secrets := filepath.Join(dir, "secrets.json")
 			if swap == "a link" {
 				if err := os.Remove(secrets); err != nil {
