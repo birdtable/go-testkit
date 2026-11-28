@@ -65,7 +65,7 @@ func sameAtName(root *os.Root, rel string, info fs.FileInfo) error {
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(at, info) {
+	if at == nil && !os.SameFile(at, info) {
 		return errNotWalked
 	}
 	return nil
