@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -24,10 +23,12 @@ var (
 
 // walked is nil when f, open as rel beneath root with info its stat, is the file the walk saw as d.
 // Where the listing carries each file's id, or a volume keeps object ids and os reads the id by the
-// name, os.SameFile of d.Info() tells it. Where it carries none, on a volume that keeps no object ids,
-// it is the file at rel when the check runs, read with no link followed: a link swapped in is refused,
-// and a regular file moved over the name since the walk is read as the file there. An open that gives
-// the file no id is refused by the volume's kind, as os.SameFile would call any two such files one.
+// name, os.SameFile of d.Info() tells it, and a file it does not tell is refused. Where the listing
+// carries none, on a volume that keeps no object ids, it is the file at rel when the check runs, read
+// with no link followed: a link swapped in is refused, and a regular file moved over the name since
+// the walk is read as the file there. An open that gives the file no id is refused by the volume's
+// kind, as os.SameFile would call any two such files one. f is on the volume of the folder that lists
+// it, so its flags are that folder's.
 func walked(root *os.Root, rel string, d fs.DirEntry, f *os.File, info fs.FileInfo) error {
 	index, err := fileIndex(f)
 	if err != nil {
@@ -47,32 +48,24 @@ func walked(root *os.Root, rel string, d fs.DirEntry, f *os.File, info fs.FileIn
 	if os.SameFile(saw, info) {
 		return nil
 	}
-	if listsIDs(root, rel) {
+	_, flags, err := volume(f)
+	if err != nil {
+		return err
+	}
+	if flags&fileSupportsObjectIDs != 0 {
 		return errNotWalked
 	}
 	return sameAtName(root, rel, info)
 }
 
-// listsIDs is whether os listed the folder of rel beneath root with each file's id or reads it by the
-// name, by its volume's flags; true when the folder cannot be opened, so nothing is read on a guess.
-func listsIDs(root *os.Root, rel string) bool {
-	dir, err := root.Open(path.Dir(rel))
-	if err != nil {
-		return true
-	}
-	defer func() { _ = dir.Close() }()
-	_, flags, err := volume(dir)
-	return err == nil && flags&fileSupportsObjectIDs != 0
-}
-
-// sameAtName is nil when what rel beneath root names, read with no link followed, is a regular file and
-// the one whose stat is info.
+// sameAtName is nil when what rel beneath root names, read with no link followed, is the file whose
+// stat is info: a link there has an id of its own, so os.SameFile refuses it.
 func sameAtName(root *os.Root, rel string, info fs.FileInfo) error {
 	at, err := root.Lstat(rel)
 	if err != nil {
 		return err
 	}
-	if !at.Mode().IsRegular() || !os.SameFile(at, info) {
+	if !os.SameFile(at, info) {
 		return errNotWalked
 	}
 	return nil
