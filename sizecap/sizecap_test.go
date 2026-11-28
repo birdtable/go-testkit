@@ -215,8 +215,8 @@ func TestACapOfAGiBRunsInBoundedMemory(t *testing.T) { //nolint:paralleltest // 
 }
 
 // TestProveRefusesWhatItCannotProveAndCallsNoParse: a cap of 0, of -1 and of math.MaxInt64, a nil
-// over, a nil parse, a nil Option, a nil fill and a fill that gives a nil reader each stop the test
-// with a line naming what is refused, and parse is never called.
+// over, a nil parse, a nil Option, a nil fill and a fill that gives a nil reader, for either side,
+// each stop the test with a line naming what is refused, and parse is never called.
 //
 // What it costs when this fails: a test given a cap it cannot prove, a negative one or one with no
 // byte more, passes or panics in place of saying why.
@@ -240,6 +240,7 @@ func TestProveRefusesWhatItCannotProveAndCallsNoParse(t *testing.T) {
 		{"a nil Option", 10, errTooBig, parse, []Option{nil}, "nil Option"},
 		{"a nil fill", 10, errTooBig, parse, []Option{Fill(nil)}, "nil fill"},
 		{"a nil reader", 10, errTooBig, parse, []Option{Fill(func(int64) io.Reader { return nil })}, "nil reader for 10 bytes"},
+		{"a nil reader above the cap", 10, errTooBig, parse, []Option{nilAbove(10)}, "nil reader for 11 bytes"},
 	} {
 		said, fatal := prove(t, c.limit, c.over, c.parse, c.opts...)
 		if !fatal || !strings.Contains(said, c.want) {
@@ -248,5 +249,36 @@ func TestProveRefusesWhatItCannotProveAndCallsNoParse(t *testing.T) {
 		if called {
 			t.Errorf("%s: Prove called parse", c.name)
 		}
+	}
+}
+
+// nilAbove is a Fill that gives the cap's bytes for limit and a nil reader for every other size, so
+// for limit+1.
+func nilAbove(limit int64) Option {
+	return Fill(func(n int64) io.Reader {
+		if n != limit {
+			return nil
+		}
+		return strings.NewReader(strings.Repeat(" ", int(n)))
+	})
+}
+
+// TestAFillThatGivesNoReaderAboveTheCapStopsTheTestBeforeAnyParse: a Fill that gives a reader for
+// the cap and a nil reader for a byte more stops the test naming the nil reader for that size, and
+// parse is called 0 times, not once on the side at the cap.
+//
+// What it costs when this fails: Prove runs a parse it then refuses to judge, so a parse with a cost
+// or a side effect runs for a test that says it proves nothing, against the doc's promise.
+func TestAFillThatGivesNoReaderAboveTheCapStopsTheTestBeforeAnyParse(t *testing.T) {
+	t.Parallel()
+	const limit = 10
+	calls := 0
+	parse := func(r io.Reader) error { calls++; return capped(limit)(r) }
+	said, fatal := prove(t, limit, errTooBig, parse, nilAbove(limit))
+	if want := "sizecap: fill gave a nil reader for 11 bytes"; said != want || !fatal {
+		t.Errorf("Prove said %q (stopped %v), and want %q, stopping the test", said, fatal, want)
+	}
+	if calls != 0 {
+		t.Errorf("Prove called parse %d times, and want 0", calls)
 	}
 }

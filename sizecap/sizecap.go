@@ -50,8 +50,13 @@ func Fill(fill func(n int64) io.Reader) Option {
 // short; the side above it fails where parse returns anything that is not over. Both sides run, so a
 // cap off by one in either direction is named by the side it breaks.
 //
+// Prove proves where the cap is, not that parse stops reading there: each side's reader ends at that
+// side's size, so a parse that would read on past its cap before refusing passes all the same. A test
+// of where the parse stops is the caller's own.
+//
 // A limit of 0 or less, or of math.MaxInt64, which has no byte more, a nil over, a nil parse, a nil
-// Option, a nil fill and a fill that returns a nil reader stop the test, and parse is not called.
+// Option, a nil fill and a fill that returns a nil reader for either side stop the test, and parse is
+// not called: Prove has fill make both sides' readers before it calls parse on either.
 func Prove(t testing.TB, limit int64, over error, parse func(io.Reader) error, opts ...Option) {
 	t.Helper()
 	c := config{fill: func(int64) io.Reader { return spaces{} }}
@@ -74,7 +79,8 @@ func Prove(t testing.TB, limit int64, over error, parse func(io.Reader) error, o
 		t.Fatalf("sizecap: Fill was given a nil fill")
 	}
 
-	in, err := side(t, c.fill, limit, parse)
+	in, above := input(t, c.fill, limit), input(t, c.fill, limit+1)
+	err := parse(in)
 	switch {
 	case errors.Is(err, over):
 		t.Errorf("sizecap: the max side broke: parse refused %d bytes, the cap itself, with over: %v; the cap is low", limit, err)
@@ -85,25 +91,24 @@ func Prove(t testing.TB, limit int64, over error, parse func(io.Reader) error, o
 			"give an input it reads to the end with Fill", in.n, limit, err)
 	}
 
-	in, err = side(t, c.fill, limit+1, parse)
+	err = parse(above)
 	switch {
-	case in.short:
-		t.Errorf("sizecap: the max+1 side proves nothing: fill gave %d of %d bytes", in.n, limit+1)
+	case above.short:
+		t.Errorf("sizecap: the max+1 side proves nothing: fill gave %d of %d bytes", above.n, limit+1)
 	case !errors.Is(err, over):
 		t.Errorf("sizecap: the max+1 side broke: parse took %d bytes, one over the cap of %d, and returned %v, not over; "+
 			"the cap is high or missing", limit+1, limit, err)
 	}
 }
 
-// side runs parse on n bytes of fill(n) and is what it read and returned.
-func side(t testing.TB, fill func(int64) io.Reader, n int64, parse func(io.Reader) error) (*counted, error) {
+// input is n bytes of fill(n), counted as parse reads them. A nil reader stops the test.
+func input(t testing.TB, fill func(int64) io.Reader, n int64) *counted {
 	t.Helper()
 	r := fill(n)
 	if r == nil {
 		t.Fatalf("sizecap: fill gave a nil reader for %d bytes", n)
 	}
-	in := &counted{r: r, left: n}
-	return in, parse(in)
+	return &counted{r: r, left: n}
 }
 
 // counted gives at most left bytes of r, and counts them. short is whether r ended before them.
