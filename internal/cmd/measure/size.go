@@ -227,7 +227,22 @@ import (
 // code: the index-0 refusal is the case os.SameFile calls any two files one; the flag read keeps a
 // file moved over an expected one on NTFS a swap, as the listing gives ids there; volume's kind names
 // the refusal, which the ticket asked for.
-const Ceiling = 7999
+//
+// Raised by 19 to 8018, by measure, for Socket's fix (socket.go, 19): a dial to v0.8.0's plant
+// could connect, as its listener, closed before Socket returned, lived on in a child another
+// goroutine forked meanwhile until the child's exec. bindSocket binds the socket and never listens,
+// on every system, with its doc and a blank (26); Socket's nine lines of listener become its call
+// (-8); and Socket's doc says the plant is never a listener (1). Read for removable code: look is
+// there for the test that copies the descriptor, and Socket hands it a func that does nothing; the
+// ForkLock and the close-on-exec stay, as macOS has no SOCK_CLOEXEC, and without them a child forked
+// between the socket's open and its mark keeps a copy past its exec.
+//
+// Raised by 15 to 8033, by measure, for Socket's close on Windows (socket_windows.go, 7;
+// socket_other.go, 8): syscall.Close is CloseHandle there, which may not close a socket, so each system
+// has its closeSocket, closesocket on Windows and close elsewhere, with the package line, the import and
+// a doc in each. Read for removable code: syscall has no Closesocket off Windows, so the close cannot
+// be one call in socket.go.
+const Ceiling = 8033
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
