@@ -215,7 +215,20 @@ import (
 // stops reading (4, with a blank). Read for removable code: input is side without the parse, and
 // Prove's two calls of parse are the lines side held.
 //
-// Raised by 19 to 7898, by measure, for Socket's fix (socket.go, 19): a dial to v0.8.0's plant
+// Raised by 120 to 7999, by measure, for Expect on a Windows volume whose listing carries no file id
+// (walked_windows.go, 99; walked_other.go, 21; canary.go, 0). walked_windows.go: the package line,
+// the imports and a blank (11); the object-id flag with its doc (5); the two test seams with their doc
+// (7); walked, which refuses by the volume's kind an open whose index is 0, then takes os.SameFile of
+// the listing, then, where the volume keeps object ids, refuses, and where it keeps none, takes the
+// file at the name, with its doc (37); sameAtName, the lstat at the name (13); fileIndex (12) and
+// volume, the kernel32 call syscall does not export (14). walked_other.go is the os.SameFile check
+// canary.go held, moved behind the same signature (21). canary.go's check became a call of walked and
+// its error a named var, and Expect's doc says what holds on each volume (0, net). Read for removable
+// code: the index-0 refusal is the case os.SameFile calls any two files one; the flag read keeps a
+// file moved over an expected one on NTFS a swap, as the listing gives ids there; volume's kind names
+// the refusal, which the ticket asked for.
+//
+// Raised by 19 to 8018, by measure, for Socket's fix (socket.go, 19): a dial to v0.8.0's plant
 // could connect, as its listener, closed before Socket returned, lived on in a child another
 // goroutine forked meanwhile until the child's exec. bindSocket binds the socket and never listens,
 // on every system, with its doc and a blank (26); Socket's nine lines of listener become its call
@@ -223,7 +236,7 @@ import (
 // there for the test that copies the descriptor, and Socket hands it a func that does nothing; the
 // ForkLock and the close-on-exec stay, as macOS has no SOCK_CLOEXEC, and without them a child forked
 // between the socket's open and its mark keeps a copy past its exec.
-const Ceiling = 7898
+const Ceiling = 8018
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
