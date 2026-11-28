@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -14,13 +14,14 @@ import (
 // code that refuses one found in a folder: an AF_UNIX socket file. os.Lstat and os.Stat report it
 // with fs.ModeSocket, and os.ReadDir its entry too, on Linux, macOS and Windows, where it is a reparse
 // point (Windows 10 1803 and later). A read of it fails at its open, at once, never waiting: with
-// ENXIO on Linux, EOPNOTSUPP on macOS and ERROR_CANT_ACCESS_FILE on Windows. It holds no listener:
-// the socket is closed before Socket returns, and the file stays, so a connect to it is refused.
+// ENXIO on Linux, EOPNOTSUPP on macOS and ERROR_CANT_ACCESS_FILE on Windows. It is never a
+// listener: the socket is bound, never listens and is closed before Socket returns, and the file
+// stays, so a connect to it is refused, even while another goroutine starts a process.
 //
 // The socket is made in a folder of its own under os.TempDir and renamed to path. So path may be as
 // long as the system allows a file, and is on the volume of os.TempDir, as t.TempDir is. The socket's
 // path in that folder may not pass SocketPathMax: where os.TempDir is too long for it, t fails naming
-// the limit, before any listen. t's cleanup removes the plant, so the folder holding it can be
+// the limit, before any socket is made. t's cleanup removes the plant, so the folder holding it can be
 // removed once t ends. Something already at path, a folder of path's that is missing, or a socket
 // the system will not make fails t.
 func Socket(t testing.TB, path string) {
@@ -38,16 +39,8 @@ func Socket(t testing.TB, path string) {
 		}
 	}()
 	made := filepath.Join(dir, "s")
-	var lc net.ListenConfig
-	l, err := lc.Listen(t.Context(), "unix", made)
-	if err != nil {
+	if err := bindSocket(made, func(uintptr) {}); err != nil {
 		t.Fatalf("testkit: Socket: the system made no socket at %s: %v", made, err)
-	}
-	if ul, ok := l.(*net.UnixListener); ok {
-		ul.SetUnlinkOnClose(false)
-	}
-	if err := l.Close(); err != nil {
-		t.Fatalf("testkit: Socket: closing the socket at %s: %v", made, err)
 	}
 	if err := os.Rename(made, path); err != nil {
 		t.Fatalf("testkit: Socket: %v", err)
@@ -71,4 +64,30 @@ func socketDir(root string) (string, error) {
 		return "", errors.Join(fmt.Errorf("the socket's path %s would be %d bytes, over SocketPathMax (%d): give the system's temporary folder (TMPDIR, or TMP on Windows) a shorter path", made, len(made), SocketPathMax), os.Remove(dir))
 	}
 	return dir, nil
+}
+
+// bindSocket makes an AF_UNIX stream socket file at path: a socket bound there that never listens,
+// then closed. A dial to a socket that does not listen is refused, so no copy of its descriptor can
+// answer one either, as a copy of a listener does: a child another goroutine forks while the socket
+// is open holds a copy until the child's exec. syscall.ForkLock is held from the socket's open to
+// its mark close-on-exec, as the standard library holds it. look, for a test, is called with the
+// descriptor once the socket is bound and before it is closed; Socket's does nothing.
+func bindSocket(path string, look func(fd uintptr)) error {
+	syscall.ForkLock.RLock()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err == nil {
+		syscall.CloseOnExec(fd)
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return err
+	}
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: path}); err != nil {
+		return errors.Join(err, syscall.Close(fd))
+	}
+	look(uintptr(fd))
+	if err := syscall.Close(fd); err != nil {
+		return fmt.Errorf("closing it: %w", err)
+	}
+	return nil
 }

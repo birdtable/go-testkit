@@ -214,7 +214,16 @@ import (
 // than side); its doc says so (1) and says that it proves where the cap is, not where the parse
 // stops reading (4, with a blank). Read for removable code: input is side without the parse, and
 // Prove's two calls of parse are the lines side held.
-const Ceiling = 7879
+//
+// Raised by 19 to 7898, by measure, for Socket's fix (socket.go, 19): a dial to v0.8.0's plant
+// could connect, as its listener, closed before Socket returned, lived on in a child another
+// goroutine forked meanwhile until the child's exec. bindSocket binds the socket and never listens,
+// on every system, with its doc and a blank (26); Socket's nine lines of listener become its call
+// (-8); and Socket's doc says the plant is never a listener (1). Read for removable code: look is
+// there for the test that copies the descriptor, and Socket hands it a func that does nothing; the
+// ForkLock and the close-on-exec stay, as macOS has no SOCK_CLOEXEC, and without them a child forked
+// between the socket's open and its mark keeps a copy past its exec.
+const Ceiling = 7898
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
