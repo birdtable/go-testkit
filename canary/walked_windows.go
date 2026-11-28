@@ -34,7 +34,7 @@ func walked(root *os.Root, rel string, d fs.DirEntry, f *os.File, info fs.FileIn
 	if err != nil {
 		return err
 	}
-	if index == 0 {
+	if index == 1<<63 {
 		kind, _, err := volume(f)
 		if err != nil {
 			return fmt.Errorf("its volume gives the file no id, and no kind: %w", err)
