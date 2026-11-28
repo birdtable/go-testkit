@@ -342,11 +342,11 @@ type Expected struct {
 // passes because a path was named; an expected file that is not, when open, the file the walk saw
 // there, as when a link is swapped in for it, is not read and fails the test. The walk saw the file
 // its listing names: on Linux and macOS by the stat taken as it was listed, and on Windows, on a
-// volume such as NTFS, by the file's id. On a Windows volume whose listing carries no id but that
-// keeps object ids, it is what the name holds when the check runs, so a link swapped in is refused
-// and a regular file moved over the name since the walk is read as the file there. On a Windows
-// volume with no object ids, such as FAT or exFAT, the check may fail every expected file, with no
-// swap.
+// volume such as NTFS, by the file's id. On a Windows volume whose listing carries no id, such as FAT,
+// exFAT or ReFS, it is the file the name holds when the check runs, read with no link followed, so a
+// link swapped in is refused and a regular file moved over the name since the walk is read as the file
+// there. On a Windows volume that gives a file no id at all, no check tells the file from one swapped
+// in, so every expected file there fails the test, naming the volume's kind.
 // Only the Expected's Files excuses anything: the Set's own Files and Zip, Reader, Bytes and Value do
 // not take it. An unknown name, no path, a path that is absolute, names a drive or a share, or leaves
 // the folder, and a path named twice for one name stop the test.
@@ -538,11 +538,14 @@ func (s *Set) target(root *os.Root, rel string) ([]Hit, error) {
 	return s.scan(CheckFiles, rel+" (target)", strings.NewReader(to))
 }
 
+// errNotWalked is the error of an expected file open that is not the file the walk saw there.
+var errNotWalked = errors.New("the file open is not the file the walk saw there")
+
 // file is the hits in the file rel beneath root, reported as Files found them, none when rel is no
 // longer a regular file by the time it is open, but those of the values named in expected, whose
 // names it gives apart: the values found that the file was expected to hold. An expected file open
-// that is not the one the walk saw as d, by os.SameFile of d.Info(), as when a link swapped in leads
-// to another, is not read, and is an error; Expect's doc says what d.Info() is on each system.
+// that is not the one the walk saw as d, as walked tells it, as when a link swapped in leads to
+// another, is not read, and is an error; Expect's doc says how the walk saw it on each system.
 func (s *Set) file(root *os.Root, rel string, d fs.DirEntry, expected []string) ([]Hit, []string, error) {
 	s.t.Helper()
 	// O_NONBLOCK opens a FIFO swapped in since the walk at once, in place of waiting for a writer.
@@ -555,10 +558,7 @@ func (s *Set) file(root *os.Root, rel string, d fs.DirEntry, expected []string) 
 	var seen []string
 	info, err := f.Stat()
 	if err == nil && info.Mode().IsRegular() && expected != nil {
-		var saw fs.FileInfo
-		if saw, err = d.Info(); err == nil && !os.SameFile(saw, info) {
-			err = errors.New("the file open is not the file the walk saw there")
-		}
+		err = walked(root, rel, d, f, info)
 	}
 	if err == nil && info.Mode().IsRegular() {
 		hits, err = s.read(CheckFiles, rel, f)

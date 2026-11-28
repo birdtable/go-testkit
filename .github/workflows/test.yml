@@ -75,6 +75,32 @@ jobs:
       - name: go vet for darwin/amd64
         if: runner.os == 'Linux'
         run: GOOS=darwin GOARCH=amd64 go vet ./...
+      # Mounts three small volumes whose folder listing carries no file id, FAT32, exFAT and ReFS (a Dev
+      # Drive's file system), each a VHD that diskpart makes, formats and mounts at a folder under the
+      # runner's temp, for canary's volume_windows_test.go, which CANARY_VOLUMES names them to, ; between
+      # them. The test logs each volume's kind and flags, object ids among them.
+      - name: mount volumes whose listing gives no file id
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folders = @()
+          foreach ($fs in 'fat32', 'exfat', 'refs') {
+            $vhd = Join-Path $env:RUNNER_TEMP "$fs.vhdx"
+            $at = Join-Path $env:RUNNER_TEMP "volume-$fs"
+            $script = Join-Path $env:RUNNER_TEMP "$fs.diskpart"
+            New-Item -ItemType Directory -Path $at | Out-Null
+            @(
+              "create vdisk file=`"$vhd`" maximum=3072 type=expandable",
+              "attach vdisk",
+              "create partition primary",
+              "format fs=$fs quick label=canary",
+              "assign mount=`"$at`""
+            ) | Set-Content -Path $script -Encoding ascii
+            diskpart /s $script
+            if ($LASTEXITCODE -ne 0) { throw "diskpart could not mount a $fs volume" }
+            $folders += $at
+          }
+          "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
       # go test runs as the release tier runs it, with the race detector, in shuffled order and never
       # from the test cache, and writes its events as JSON for the step after it to count. Each of
       # the three modules runs whether or not one before it failed, and the step is red if any did.

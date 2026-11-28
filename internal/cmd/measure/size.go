@@ -214,7 +214,20 @@ import (
 // than side); its doc says so (1) and says that it proves where the cap is, not where the parse
 // stops reading (4, with a blank). Read for removable code: input is side without the parse, and
 // Prove's two calls of parse are the lines side held.
-const Ceiling = 7879
+//
+// Raised by 120 to 7999, by measure, for Expect on a Windows volume whose listing carries no file id
+// (walked_windows.go, 99; walked_other.go, 21; canary.go, 0). walked_windows.go: the package line,
+// the imports and a blank (11); the object-id flag with its doc (5); the two test seams with their doc
+// (7); walked, which refuses by the volume's kind an open whose index is 0, then takes os.SameFile of
+// the listing, then, where the volume keeps object ids, refuses, and where it keeps none, takes the
+// file at the name, with its doc (37); sameAtName, the lstat at the name (13); fileIndex (12) and
+// volume, the kernel32 call syscall does not export (14). walked_other.go is the os.SameFile check
+// canary.go held, moved behind the same signature (21). canary.go's check became a call of walked and
+// its error a named var, and Expect's doc says what holds on each volume (0, net). Read for removable
+// code: the index-0 refusal is the case os.SameFile calls any two files one; the flag read keeps a
+// file moved over an expected one on NTFS a swap, as the listing gives ids there; volume's kind names
+// the refusal, which the ticket asked for.
+const Ceiling = 7999
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
