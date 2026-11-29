@@ -193,9 +193,13 @@ any other address is refused before it is made, and the test fails at its end na
 Dials holds the transport `http.DefaultTransport` points to, in place, for the test's time, with no
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
-proxies through its own functions again. It lets the transport set up HTTP/2 as it would before it
-writes a field, so the transport speaks HTTP/2 where it would have, in the test and after it
-(`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). Where `http.DefaultTransport` is not an `*http.Transport`,
+proxies through its own functions again. Before it writes a field, the run's first `Dials` closes
+the transport's idle connections, so the transport chooses its protocols, HTTP/2 or not, as it would
+at that moment, unless it chose them before; it chooses once, and speaks those in the test and after
+it (`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). A change made after that, in place,
+to the transport's TLS config, dial functions or protocol settings isn't seen in that choice: set
+those before the run's first `Dials`, or build a transport of your own and give it `d.DialContext`.
+Where `http.DefaultTransport` is not an `*http.Transport`,
 or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
 variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
 in either order. Main returns 1 and
@@ -232,6 +236,10 @@ atomic store, so a goroutine leaked past a test races no write under `-race`. A 
 the transport at that first write, one started before the test or leaked by an earlier one, races
 it, and so, where `Dials` puts a copy in the variable, does one that reads the variable as the copy
 goes in or comes out.
+A connection the transport opened before `Dials` held it and still had in use then, or one that a
+goroutine started before the test opened in the moment the run's first `Dials` took the transport,
+after it closed the idle connections and before its write, can go back to the transport's pool, and
+a later request in the test rides it with no dial, so `Dials` neither counts nor refuses it.
 `NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
 ## Systems
