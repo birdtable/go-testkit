@@ -193,18 +193,22 @@ any other address is refused before it is made, and the test fails at its end na
 Dials holds the transport `http.DefaultTransport` points to, in place, for the test's time, with no
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
-proxies through its own functions again. Before it writes a field, the run's first `Dials` closes
-the transport's idle connections, and that settles the transport's protocol choice, HTTP/2 or
-HTTP/1.1, then, unless a request settled it before
-(`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). The choice is made once, from what
-the transport and the process hold at that moment: the transport's TLS config, dial functions and
-protocol settings, and the process's `GODEBUG`, `http2client` and the like. A change made after
-that, which would have changed the choice, has no effect on it, in that test or any later one, so
-the transport may speak HTTP/1.1 where it would have spoken HTTP/2, or the reverse, and
-`t.Setenv("GODEBUG", ...)` after the run's first `Dials` isn't seen. The common case: on the stock
-`http.DefaultTransport`, a TLS config put in whole after the run's first `Dials`
-(`tr.TLSClientConfig = &tls.Config{...}`) leaves the run on HTTP/1.1. Set it before the run's first
-`Dials`, or give the test a client of its own (`httptest.Server.Client()`).
+proxies through its own functions again. The transport's protocol choice, HTTP/2 or HTTP/1.1, is
+settled by the transport's first request, `Clone`, or `CloseIdleConnections`, whichever comes
+first, or else by the run's first `Dials`, which closes the transport's idle connections before it
+writes a field (`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). A package that builds
+its client at init from `http.DefaultTransport.Clone()` settles it then, before any test runs. The
+choice is made once, from what the transport and the process hold at that moment: the transport's
+TLS config, dial functions and protocol settings, and the process's `GODEBUG`, `http2client` and
+the like. A change made after that, which would have changed the choice, has no effect on it, in
+that test or any later one, so the transport may speak HTTP/1.1 where it would have spoken HTTP/2,
+or the reverse, and `t.Setenv("GODEBUG", ...)` after the choice isn't seen. The common case: on the
+stock `http.DefaultTransport`, a TLS config put in whole after the choice
+(`tr.TLSClientConfig = &tls.Config{...}`) leaves the run on HTTP/1.1. The remedy that keeps the
+guard is to put the TLS config on the transport before the choice is settled, which, where nothing
+settled it earlier, is before the run's first `Dials`; every dial through the transport is then
+still held. A test may instead use a client of its own (`httptest.Server.Client()`), but `Dials`
+doesn't see that client: nothing it dials is counted or refused.
 Where `http.DefaultTransport` is not an `*http.Transport`,
 or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
 variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
@@ -231,7 +235,9 @@ clone of `http.DefaultTransport` among them, and so an `http.Client` whose `Tran
 the code writes to the held transport after `Dials`, which takes those dials past `Dials`, neither
 counted nor refused; a protocol registered on the
 transport with `RegisterProtocol`, HTTP/3 or x/net/http2 among them, whose round tripper dials by
-itself, as no registration can be seen; a request on a connection the transport opened before the
+itself, as no registration can be seen (and a later registration isn't always silent: where the
+transport's choice took HTTP/2, it registered `https`, so `RegisterProtocol("https", ...)` after
+the choice panics); a request on a connection the transport opened before the
 test and had in use as `Dials` took it, which needs no dial; where
 `Dials` puts a copy in the variable, a client or RoundTripper that took the transport before the
 test; and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test
