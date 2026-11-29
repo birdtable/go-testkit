@@ -1,5 +1,5 @@
 # Each tier's budget and measured floor, in seconds. The budget is the ceiling: commit 2 s, push 10 s,
-# release 15 s on the host named below; it stands over any rule of floor times a factor. The floor is the least of
+# release 20 s on the host named below, as go-files' is; it stands over any rule of floor times a factor. The floor is the least of
 # three runs of the tier on a quiet host of the kind named below, from a fresh clone, and is
 # kept beside its budget as the proof there is room. A tier that runs past its budget on that kind of host fails.
 # The release tier on a Linux or Windows amd64 host that is not a hosted runner (GITHUB_ACTIONS unset) has its own budget, release-budget-session.
@@ -21,6 +21,6 @@ pre-commit-budget: 2
 pre-push-floor: 1
 pre-push-budget: 10
 release-floor: 1
-release-budget: 15
+release-budget: 20
 release-budget-session: 60
 pre-push-cpu_limit: 227

@@ -252,7 +252,19 @@ import (
 // run keeps the tally and fails on it (7), and Main's doc says so (2); doc.go and nonetwork.go a line
 // each, naming it. Read for removable code: an http.Transport takes no guard but a dial function, and
 // only a parsed host keeps a name's lookup off the network.
-const Ceiling = 8240
+//
+// Raised by 87 to 8327, by measure, for Dials holding the transport http.DefaultTransport points to
+// in place, so a client that took it before the test is held, and for Isolated reading past the
+// variable Dials sets. dials.go is 282, up 86: two imports, net/url and reflect (2); Dials' doc, of
+// the transport held in place, the write that races and the ones that do not, and what it cannot
+// see (14); Dials, hold, forward, heldDial, heldProxy and sameFunc, which write the transport's
+// DialContext and Proxy once, each to a function that asks the holder at each call, and put a copy
+// in the variable where the transport cannot be held in place (69); and the variable's doc (1).
+// isolated.go adds 1: Isolated reads past TESTKIT_DIALS while a Dials holds the transport. Read for
+// removable code: an http.Transport's fields are read unlocked, so only a function written once and
+// an atomic holder change where it dials with no write that a leaked reader races; and the copy
+// stays for a transport that is not an *http.Transport or whose TLS dial is its own.
+const Ceiling = 8327
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
