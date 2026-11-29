@@ -27,17 +27,19 @@ import (
 // To hold it, the first Dials writes its DialContext and Proxy once, each to a function that dials through the Dials
 // holding it, or gives no proxy, and with none calls the transport's own; later, each test's start and end is an
 // atomic store, so only a goroutine using it at that first write, one started before t or leaked earlier, races a
-// write. The transport chooses its protocols once, at its first request, Clone or CloseIdleConnections, from what it
-// and the process's GODEBUG (http2client and the like) hold then, and Dials leaves that to it, closing idle
-// connections only once it has chosen. With none of ForceAttemptHTTP2, Protocols, TLSNextProto, TLSClientConfig,
-// DialContext and Dial set (&http.Transport{}), the write would turn HTTP/2 off, so the run's first Dials closes idle
-// connections, so has it choose, before the write; so too, on a Go whose net/http names that once otherwise, for
-// every transport. A TLS config, GODEBUG or RegisterProtocol("https", ...) after that is not chosen for, and the
-// transport may speak HTTP/2 where it would have spoken HTTP/1.1, or the reverse; and where each of those fields that
-// was set is set back to its zero value after the write and before the first request, the DialContext written turns
-// HTTP/2 off. Where http.DefaultTransport is not an *http.Transport, or dials TLS through its own function, Dials
-// puts a guarded copy in the variable for t's time, then the one it found, two writes that race a goroutine leaked
-// past t reading it.
+// write. The transport chooses its protocols once, at the first call that needs them, its first request, Clone,
+// CloseIdleConnections and NewClientConn among them, from what it and the process's GODEBUG (http2client and the
+// like) hold then, and Dials leaves that to it, closing idle connections only once it has chosen. With none of
+// ForceAttemptHTTP2, Protocols, TLSNextProto, TLSClientConfig, DialContext and Dial set (&http.Transport{}), the
+// write would turn HTTP/2 off, so the run's first Dials closes idle connections, so has it choose, before the write;
+// so too, on a Go whose net/http names that once otherwise, for every transport. Where it dials TLS through a
+// function of its own (DialTLSContext or DialTLS), or http.DefaultTransport is not an *http.Transport, Dials puts a
+// guarded copy in the variable for t's time, then the one it found, two writes that race a goroutine leaked past t
+// reading it; the copy holds what the transport held at that Dials, and Clone, making it, has a transport that dials
+// TLS choose at the run's first Dials too. A TLS config, GODEBUG or RegisterProtocol("https", ...) after that is not
+// chosen for, and the transport may speak HTTP/2 where it would have spoken HTTP/1.1, or the reverse; and where each
+// of the six fields that was set is set back to its zero value after the write and before the first request, the
+// DialContext written turns HTTP/2 off.
 //
 // A dial is let through when its network is tcp, tcp4, tcp6, udp, udp4 or udp6, its port a number, and its host a
 // loopback address (127.0.0.0/8, ::1) or the name localhost, dialed as 127.0.0.1, then ::1, as the network

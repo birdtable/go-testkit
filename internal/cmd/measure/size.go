@@ -296,7 +296,13 @@ import (
 // what still differs. Read for removable code: no exported field or method of http.Transport says
 // whether its once ran, and closing to find out runs it, so the read is the one way short of
 // writing ForceAttemptHTTP2, which the ruling leaves unwritten.
-const Ceiling = 9541
+//
+// Raised by 4 to 9545, by measure, for doc alone, before v0.10.0's tag: dials.go 2, Dials' doc
+// naming NewClientConn among the calls that run the once and saying what the copy of a transport
+// that dials TLS holds; census.go 1, ListEnv's doc naming GOENV=off and what it keeps out; and
+// cmd/census's main.go 1, its doc pointing at ListEnv. Read for removable code: no code line is
+// added, and GOENV=off joins ListEnv's existing line.
+const Ceiling = 9545
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

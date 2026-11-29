@@ -109,10 +109,11 @@ const listFormat = "{{.ImportPath}}{{range .GoFiles}} {{.}}{{end}}"
 // lists a package whose files the port builds none of, with no file, rather than stop.
 func ListArgs() []string { return []string{"list", "-e", "-f", listFormat, "std"} }
 
-// ListEnv is the environment ListArgs runs in for a port: cgo off, as a shipped binary is built, and
-// no GOFLAGS or workspace of the caller's.
+// ListEnv is the environment ListArgs runs in for a port: cgo off, as a shipped binary is built,
+// and GOFLAGS empty, GOENV off and GOWORK off, so the caller's GOFLAGS, go env file (go env -w) and
+// workspace are kept out. The rest of the caller's environment, GOEXPERIMENT among it, applies.
 func ListEnv(p Port) []string {
-	return []string{"GOOS=" + p.GOOS, "GOARCH=" + p.GOARCH, "CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off"}
+	return []string{"GOOS=" + p.GOOS, "GOARCH=" + p.GOARCH, "CGO_ENABLED=0", "GOFLAGS=", "GOENV=off", "GOWORK=off"}
 }
 
 // firstClass reads go tool dist list -json: the ports the census compares, in its order, and every
