@@ -1,5 +1,5 @@
-# Runs go vet and go test on GitHub's hosted runners, in each of the repository's three modules: the
-# root, contain and taskfile, each in its own folder. A pull request runs on Linux and Windows; a push
+# Runs go vet and go test, and govulncheck in a job of its own, on GitHub's hosted runners, in each of
+# the repository's three modules: the root, contain and taskfile, each in its own folder. A pull request runs on Linux and Windows; a push
 # to main, a tag and a run by hand run on macOS too. It holds no secret, and its token reads the
 # repository's contents alone. Every module is fetched by go's defaults, through the public Go module
 # proxy, as a program that imports go-testkit fetches them, and nothing is kept in the Actions cache.
@@ -141,3 +141,48 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+
+  # govulncheck over each of the three modules, on the systems the test job runs on. A standard
+  # library advisory can reach one system alone (GO-2026-6604 reached Windows alone), and govulncheck
+  # reads the files of the system it runs on, so each system runs it on its own runner.
+  govulncheck:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # The same systems as the test job, for the same reason.
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    # The standard library govulncheck checks is the toolchain's that runs it. With GOTOOLCHAIN
+    # local in its environment, setup-go installs the version of go.mod's go line, never of a
+    # toolchain line go.mod may hold (the test job's setup-go takes that one), and local holds
+    # every go command here to it, not to one that tools/govulncheck.mod's own toolchain line
+    # would switch to. So this job checks the go line's standard library, a caller's floor: a
+    # fix in a later toolchain clears it only once the go line moves to that version, and a
+    # toolchain line alone does not.
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # govulncheck is the version tools/govulncheck.mod pins, as the release tier runs it. It exits
+      # non-zero on any vulnerability the code calls, which fails the job; nothing is allowed past it.
+      # The root, then contain and taskfile, each as the test job runs it: contain with the go-testkit
+      # its go.mod requires, fetched as a program that imports contain fetches it, and not through the
+      # release tier's workspace of this tree.
+      - name: govulncheck
+        run: |
+          go version
+          go tool -modfile=tools/govulncheck.mod govulncheck ./...
+          go tool -modfile=tools/govulncheck.mod govulncheck -C contain ./...
+          go tool -modfile=tools/govulncheck.mod govulncheck -C taskfile ./...

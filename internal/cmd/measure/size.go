@@ -283,14 +283,20 @@ import (
 // so its decisions can live outside the package. Read for removable code: FirstClass, Packages and
 // Of, exported there, are unexported here, and nothing of the consumer's decisions file came along.
 //
-// Raised by 43 to 9431, by measure, for Dials leaving the protocol choice to the transport:
+// Raised by 110 to 9498, by measure, for cmd/census, the command that prints the census for the go
+// on PATH, moved with census from the same consumer: main.go 107, the flags, the go tool in -C's
+// folder with GOTOOLCHAIN=local, GOWORK=off and cgo off, go env and the report; and the three doc
+// lines by which census, cmd/census and cmd/apigate point at each other. Read for removable code:
+// it holds no check of its own, only the run of package census and its output.
+//
+// Raised by 43 to 9541, by measure, for Dials leaving the protocol choice to the transport:
 // dials_once.go 35, chose with its doc (19), the once's field name a test names otherwise to run
 // the fallback (4), choiceReadsDials with its doc (5), and the package line and imports; dials.go 8,
 // hold's close made conditional and used at the test's end too (6), and the doc's two lines more on
 // what still differs. Read for removable code: no exported field or method of http.Transport says
 // whether its once ran, and closing to find out runs it, so the read is the one way short of
 // writing ForceAttemptHTTP2, which the ruling leaves unwritten.
-const Ceiling = 9431
+const Ceiling = 9541
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

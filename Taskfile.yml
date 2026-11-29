@@ -39,15 +39,16 @@ vars:
   # so the member writes a workspace file outside the tree
   # that uses both folders and replaces that one version with this tree's root. Without the replace, go
   # reads that version's go.mod from the proxy and not this tree's. Its folder is named by the task as well as $$, which
-  # go-task's shell gives every member of a tier alike, as they run side by side. The file pins the root's
-  # toolchain, so a tool built for the root reads the same standard library. It is removed when the
+  # go-task's shell gives every member of a tier alike, as they run side by side. The file's go line is the
+  # root's, with no toolchain line, as the root's go.mod has none, so a tool built for the root reads the
+  # same standard library. It is removed when the
   # command ends; nothing of it is committed. The member then runs in contain/.
   CONTAIN_WORK: |
     w="${TMPDIR:-${TEMP:-/tmp}}/testkit-contain-$$-{{.TASK}}"
     rm -rf "$w"; mkdir -p "$w" || exit 1
     trap 'rm -rf "$w"' EXIT
     (cd "$w" && GOWORK= go work init "{{.ROOT_DIR}}" "{{.ROOT_DIR}}/contain" \
-      && GOWORK= go work edit -go=1.27.2 -toolchain=go1.27.4 -replace="github.com/birdtable/go-testkit@v0.5.0={{.ROOT_DIR}}") \
+      && GOWORK= go work edit -go=1.27.4 -toolchain=none -replace="github.com/birdtable/go-testkit@v0.5.0={{.ROOT_DIR}}") \
       || { echo "contain: the workspace file could not be written in $w" >&2; exit 1; }
     export GOWORK="$w/go.work"
     cd "{{.ROOT_DIR}}/contain"
