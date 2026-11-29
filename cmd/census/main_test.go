@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/birdtable/go-testkit"
+	"github.com/birdtable/go-testkit/census"
 )
 
 func TestMain(m *testing.M) {
@@ -137,5 +139,36 @@ func TestEveryGoCommandRunsTheGoOnPathWithNoWorkspaceAndCgoOff(t *testing.T) {
 	}
 	if got, want := string(out), "local\noff\n0\n"; got != want {
 		t.Errorf("go env GOTOOLCHAIN GOWORK CGO_ENABLED gives %q, want %q", got, want)
+	}
+}
+
+// TestListEnvKeepsTheCallersGoEnvFileOut: under a caller whose go env file holds
+// GOFLAGS=-tags=purego, as go env -w writes it, and whose environment's GOFLAGS is empty, a go list
+// the census runs in census.ListEnv builds with no tag of that file. The same go list without
+// ListEnv builds with purego, so the file is read, and an empty GOFLAGS alone does not keep it out.
+func TestListEnvKeepsTheCallersGoEnvFileOut(t *testing.T) {
+	// serial: it sets the process's environment.
+	dir := t.TempDir()
+	file := filepath.Join(dir, "env")
+	if err := os.WriteFile(file, []byte("GOFLAGS=-tags=purego\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOENV", file)
+	t.Setenv("GOFLAGS", "")
+	tags := []string{"list", "-f", "{{context.BuildTags}}", "unsafe"}
+	out, err := inDir(dir)(context.Background(), nil, tags...)
+	if err != nil {
+		t.Fatalf("go list under GOENV=%s: %v", file, err)
+	}
+	if got, want := string(out), "[purego]\n"; got != want {
+		t.Fatalf("go list's tags without ListEnv are %q, want %q: the go env file was not read", got, want)
+	}
+	env := census.ListEnv(census.Port{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH})
+	out, err = inDir(dir)(context.Background(), env, tags...)
+	if err != nil {
+		t.Fatalf("go list in ListEnv under GOENV=%s: %v", file, err)
+	}
+	if got, want := string(out), "[]\n"; got != want {
+		t.Errorf("go list's tags in ListEnv are %q, want %q: the go env file's GOFLAGS reached it", got, want)
 	}
 }

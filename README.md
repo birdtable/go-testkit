@@ -196,7 +196,8 @@ Dials holds the transport `http.DefaultTransport` points to, in place, for the t
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
 proxies through its own functions again. The transport chooses its protocols, HTTP/2 or HTTP/1.1,
-once, at its first request, `Clone` or `CloseIdleConnections`, from what it and the process hold
+once, at the first call that needs them, its first request, `Clone`, `CloseIdleConnections` and
+`NewClientConn` (even where its dial then fails) among them, from what it and the process hold
 then: its TLS config, dial functions and protocol settings, and the process's `GODEBUG`,
 `http2client` and the like. `Dials` leaves that choice to the transport, and closes its idle
 connections only once it has chosen, so a connection pooled before the test is dialed again through
@@ -214,10 +215,17 @@ runs. What still differs:
    chosen for: such a transport given a TLS config after `Dials` speaks HTTP/2, where with no `Dials`
    it would speak HTTP/1.1 (`TestAFreshTransportChoosesAtTheRunsFirstDials`). Put the TLS config on it
    before the run's first `Dials`.
-2. A transport on which each of those fields that was set is set back to its zero value after the
-   run's first `Dials`, before its first request, chooses HTTP/1.1, where with no `Dials` it would
-   choose HTTP/2, as the guard's `DialContext` stays.
-3. On a Go whose `net/http` names the transport's once otherwise, `Dials` does for every transport
+2. A transport that dials TLS through a function of its own, `DialTLSContext` or `DialTLS`, is
+   copied at each `Dials` (below), so its protocols for the test are settled at that `Dials`: the
+   copy holds the TLS config, `ForceAttemptHTTP2` and `Protocols` the transport held then, and a
+   change after it doesn't reach the copy. `Clone`, which makes the copy, has the transport itself
+   choose too, at the run's first `Dials`: put back at a test's end, it speaks as it chose then,
+   and a change set on it after reaches only a later `Dials`' copy. Set them before the run's first
+   `Dials`.
+3. A transport on which each of the fields 1 names that was set is set back to its zero value after
+   the run's first `Dials`, before its first request, chooses HTTP/1.1, where with no `Dials` it
+   would choose HTTP/2, as the guard's `DialContext` stays.
+4. On a Go whose `net/http` names the transport's once otherwise, `Dials` does for every transport
    what it does in 1, so the stock transport chooses at the run's first `Dials` too, and a TLS config
    put in whole after it leaves the run on HTTP/1.1. `TestDialsFindsTheTransportsOnce` fails on that
    Go.

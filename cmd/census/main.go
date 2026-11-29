@@ -6,7 +6,8 @@
 //
 // It runs the go tool in -C's folder (the current one by default) with GOTOOLCHAIN=local, GOWORK=off
 // and CGO_ENABLED=0, so the census is of the go that runs and of no toolchain a go.mod there would
-// switch to. It reads go env GOROOT and GOVERSION, then census.Take with the GOROOT's files.
+// switch to, and each go list in census.ListEnv too, so no GOFLAGS, go env file or workspace of the
+// caller's reaches it. It reads go env GOROOT and GOVERSION, then census.Take with the GOROOT's files.
 //
 // stdout is the census's TSV: a line for each identifier, in name order, of four fields split by tabs,
 // its name, its reasons joined by "; ", the doc sentence that matched and the name it reaches. stderr
