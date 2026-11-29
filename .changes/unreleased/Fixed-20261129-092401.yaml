@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'testkit: the README gives the remedy that keeps the guard for a transport the run''s first `Dials` has choose: put the TLS config on it before that `Dials`. It adds that a test may use a client of its own (`httptest.Server.Client()`) instead, but that `Dials` doesn''t see that client: nothing it dials is counted or refused. v0.9.0''s notes said "A test sets it before the run''s first `Dials`, or uses a client of its own (`httptest.Server.Client()`)", with no word that `Dials` doesn''t see that client.'
+time: 2026-11-29T09:24:01.000000+00:00

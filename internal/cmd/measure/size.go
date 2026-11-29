@@ -282,7 +282,15 @@ import (
 // 70, Split, Settled and Reaches, the part of the consumer's checks that reads what the census read,
 // so its decisions can live outside the package. Read for removable code: FirstClass, Packages and
 // Of, exported there, are unexported here, and nothing of the consumer's decisions file came along.
-const Ceiling = 9388
+//
+// Raised by 43 to 9431, by measure, for Dials leaving the protocol choice to the transport:
+// dials_once.go 35, chose with its doc (19), the once's field name a test names otherwise to run
+// the fallback (4), choiceReadsDials with its doc (5), and the package line and imports; dials.go 8,
+// hold's close made conditional and used at the test's end too (6), and the doc's two lines more on
+// what still differs. Read for removable code: no exported field or method of http.Transport says
+// whether its once ran, and closing to find out runs it, so the read is the one way short of
+// writing ForceAttemptHTTP2, which the ruling leaves unwritten.
+const Ceiling = 9431
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

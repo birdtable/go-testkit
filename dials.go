@@ -27,14 +27,17 @@ import (
 // To hold it, the first Dials writes its DialContext and Proxy once, each to a function that dials through the Dials
 // holding it, or gives no proxy, and with none calls the transport's own; later, each test's start and end is an
 // atomic store, so only a goroutine using it at that first write, one started before t or leaked earlier, races a
-// write. The transport's protocols are settled for the run by its first request, Clone or CloseIdleConnections,
-// whichever is first, or else by the run's first Dials, closing its idle connections before that write, from what the
-// transport and the process's GODEBUG (http2client and the like) hold then. A later change has no effect on them, so
-// the transport may speak HTTP/1.1 where it would have spoken HTTP/2, or the reverse: on the stock
-// http.DefaultTransport, a TLS config put in whole after that (tr.TLSClientConfig = &tls.Config{...}) leaves the run
-// on HTTP/1.1, and t.Setenv("GODEBUG", ...) after that isn't seen. Set those before they are settled. Where
-// http.DefaultTransport is not an *http.Transport, or dials TLS through its own function, Dials puts a guarded copy
-// in the variable for t's time, then the one it found, two writes that race a goroutine leaked past t reading it.
+// write. The transport chooses its protocols once, at its first request, Clone or CloseIdleConnections, from what it
+// and the process's GODEBUG (http2client and the like) hold then, and Dials leaves that to it, closing idle
+// connections only once it has chosen. With none of ForceAttemptHTTP2, Protocols, TLSNextProto, TLSClientConfig,
+// DialContext and Dial set (&http.Transport{}), the write would turn HTTP/2 off, so the run's first Dials closes idle
+// connections, so has it choose, before the write; so too, on a Go whose net/http names that once otherwise, for
+// every transport. A TLS config, GODEBUG or RegisterProtocol("https", ...) after that is not chosen for, and the
+// transport may speak HTTP/2 where it would have spoken HTTP/1.1, or the reverse; and where each of those fields that
+// was set is set back to its zero value after the write and before the first request, the DialContext written turns
+// HTTP/2 off. Where http.DefaultTransport is not an *http.Transport, or dials TLS through its own function, Dials
+// puts a guarded copy in the variable for t's time, then the one it found, two writes that race a goroutine leaked
+// past t reading it.
 //
 // A dial is let through when its network is tcp, tcp4, tcp6, udp, udp4 or udp6, its port a number, and its host a
 // loopback address (127.0.0.0/8, ::1) or the name localhost, dialed as 127.0.0.1, then ::1, as the network
@@ -55,10 +58,10 @@ import (
 // them; a DialContext or DialTLSContext the code writes to the held transport after Dials; a protocol registered on
 // the transport (RegisterProtocol), HTTP/3 or x/net/http2, which dials by itself, or, for https after a choice of
 // HTTP/2, panics; a request on a connection the transport opened before Dials and had in use as Dials took it, or
-// opened between the first Dials' close of its idle connections and its write, which needs no dial; where Dials puts
-// a copy in the variable, a client or RoundTripper that took the transport before Dials; and a dial through
-// http.DefaultTransport, http.DefaultClient or http.Get after t ended, which Dials no longer holds, so a goroutine
-// leaked past t dials unheld. NoNetwork refuses all of them at the system on macOS and Linux, counting none.
+// opened as the first Dials took it, before its write, which needs no dial; where Dials puts a copy in the variable,
+// a client or RoundTripper that took the transport before Dials; and a dial through http.DefaultTransport,
+// http.DefaultClient or http.Get after t ended, which Dials no longer holds, so a goroutine leaked past t dials
+// unheld. NoNetwork refuses all of them at the system on macOS and Linux, counting none.
 func Dials(t testing.TB) *DialGuard {
 	t.Helper()
 	t.Setenv(dialsVar, "held") // panics in a parallel test, as the transport is the process's
@@ -86,9 +89,14 @@ func Dials(t testing.TB) *DialGuard {
 // own, and else by a copy put in the variable.
 func (g *DialGuard) hold(was http.RoundTripper) (end func()) {
 	if base, ok := was.(*http.Transport); ok && base.DialTLSContext == nil && base.DialTLS == nil { //nolint:staticcheck // a transport's deprecated DialTLS is read, as the transport reads it
-		base.CloseIdleConnections() // first, so the transport's own once chooses its protocols as it would, unwritten, and no idle connection made before Dials carries a request it holds
+		closeIdle := func() { // where the choice is made or a write would move it; else nothing is pooled
+			if chose(base) || choiceReadsDials(base) {
+				base.CloseIdleConnections()
+			}
+		}
+		closeIdle() // first, so the once chooses as it would, unwritten, and no connection from before carries a request it holds
 		forward(base)
-		return base.CloseIdleConnections
+		return closeIdle
 	}
 	tr := g.transport(was)
 	http.DefaultTransport = tr

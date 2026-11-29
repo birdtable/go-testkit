@@ -258,8 +258,9 @@ func TestTheDefaultTransportIsHeldAndALaterTestGetsItBack(t *testing.T) { //noli
 
 // TestADefaultClientDialAfterTheTestEndedGoesPastDials: what Dials cannot see, as its doc says. A
 // goroutine of a test that Dials held, which waits for the test's end and then calls http.Get,
-// which goes through http.DefaultClient, dials through the transport the end put back, not the
-// guard: the dial is made, Dials counts none, and Main's run passes. The request goes to a loopback
+// which goes through http.DefaultClient, dials through the transport's own dial, not the guard: the
+// field Dials wrote stays, and forwards to that once no Dials holds the transport. The dial is made,
+// Dials counts none, and Main's run passes. The request goes to a loopback
 // server, so the row sends nothing off the machine; one to any other address goes the same way,
 // unrefused.
 //
@@ -297,7 +298,7 @@ func TestADefaultClientDialAfterTheTestEndedGoesPastDials(t *testing.T) { //noli
 }
 
 // TestASecondDialsWhileOneHoldsTheTransportFailsTheTest: a second Dials while one holds the
-// transport fails the test, and the first's end still puts back the transport it found.
+// transport fails the test, and http.DefaultTransport is the transport found after both ended.
 //
 // What it costs when this fails: the second guard takes the first's transport as the one found, and
 // the run ends with a guard in http.DefaultTransport.
@@ -516,7 +517,8 @@ func TestTheTransportDialsAndProxiesThroughItsOwnAgainAfterTheTest(t *testing.T)
 					}
 				}
 				if row.tr.DialContext == nil {
-					continue // as before Dials: nothing of Dials is left in the transport
+					t.Error("the transport has no DialContext after the test; want the one Dials wrote, forwarding to its own")
+					continue
 				}
 				c, err := row.tr.DialContext(t.Context(), "tcp", s.Listener.Addr().String())
 				if c != nil {
@@ -560,65 +562,255 @@ func TestATransportDialsCannotHoldInPlaceIsCopiedForTheTest(t *testing.T) { //no
 	}
 }
 
-// TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials: a fresh transport with timeouts alone in
-// http.DefaultTransport, which has made no request when the run's first Dials takes it, speaks HTTP/2
-// to a loopback server through the guard, and again after the test, as it would unheld; one whose
-// empty TLSNextProto turns HTTP/2 off speaks HTTP/1.1 in both. The planted reds: forward before the
-// transport's once, and the first row speaks HTTP/1.1; HTTP/2 set in its Protocols, and the second
-// speaks HTTP/2. The trust in the server's certificate goes in after Dials, as a TLS config of its
-// own set before the once turns HTTP/2 off too.
-//
-// What it costs when this fails: a test that calls Dials changes the protocol the code's own
-// transport speaks, in that test and every later one, so a test passes on HTTP/1.1 that the code
-// meets as HTTP/2 in production, or the other way round.
-func TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+// h2Server is an httptest TLS server on loopback with HTTP/2 on, closed at t's end, and a pool that
+// trusts its certificate.
+func h2Server(t *testing.T) (*httptest.Server, *x509.CertPool) {
+	t.Helper()
 	s := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	s.EnableHTTP2 = true
 	s.StartTLS()
 	t.Cleanup(s.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(s.Certificate())
+	return s, roots
+}
+
+// protoOf is the protocol of a get of url through http.DefaultClient, or the error's text.
+func protoOf(t *testing.T, url string) string {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+	if err != nil {
+		return err.Error()
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err.Error()
+	}
+	_ = resp.Body.Close()
+	return resp.Proto
+}
+
+// inDefault puts tr in http.DefaultTransport for the rest of t, with a Main run tally of its own.
+func inDefault(t *testing.T, tr http.RoundTripper) {
+	t.Helper()
+	found := http.DefaultTransport
+	http.DefaultTransport = tr
+	t.Cleanup(func() { http.DefaultTransport = found })
+	ownRun(t)
+}
+
+// withOnceField has chose read field for the rest of t, so the field "nowhere" runs its fallback.
+func withOnceField(t *testing.T, field string) {
+	t.Helper()
+	was := onceField
+	onceField = field
+	t.Cleanup(func() { onceField = was })
+}
+
+// TestDialsFindsTheTransportsOnce: chose finds net/http's once in an http.Transport on the Go the
+// tests run on: false on a transport that has not chosen its protocols, true once
+// CloseIdleConnections has had it choose. When a new Go fails this row, that is a ticket, not a
+// skip. The planted red: chose reading a field net/http lacks, and it says true on the fresh one.
+//
+// What it costs when this fails: Dials has every transport choose at the run's first Dials, as on
+// that Go its doc says, so a TLS config or GODEBUG set after it on the stock transport is not
+// chosen for.
+func TestDialsFindsTheTransportsOnce(t *testing.T) {
+	t.Parallel()
+	tr := &http.Transport{ForceAttemptHTTP2: true}
+	before := chose(tr)
+	tr.CloseIdleConnections()
+	if before || !chose(tr) {
+		t.Errorf("chose said %v before the transport chose and %v after; want false, then true", before, chose(tr))
+	}
+}
+
+// TestAStockTransportChoosesAtItsFirstRequestUnderDialsAsWithNone: a transport with the stock
+// http.DefaultTransport's ForceAttemptHTTP2, which has made no request when the run's first Dials
+// takes it, chooses its protocols at its first request, under Dials as with no Dials: a TLS config
+// put in whole after Dials speaks HTTP/2 under it and after it, and in a later test that calls no
+// Dials, after one that made no request; GODEBUG http2client=0 set after Dials speaks HTTP/1.1; and
+// RegisterProtocol("https", ...) after Dials goes through. The planted red: the idle connections
+// closed whatever chose says, and the four go as chosen at Dials: HTTP/1.1, HTTP/1.1, HTTP/2.0 and a
+// panic.
+//
+// What it costs when this fails: a test that calls Dials changes the protocol the stock transport
+// speaks, in that test and every later one, so a test passes on HTTP/1.1 that the code meets as
+// HTTP/2 in production, or the other way round.
+func TestAStockTransportChoosesAtItsFirstRequestUnderDialsAsWithNone(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	s, roots := h2Server(t)
+	trust := func(tr *http.Transport) {
+		tr.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	}
+	protoNow := func(t *testing.T, _ *http.Transport) string { t.Helper(); return protoOf(t, s.URL) }
+	trustAndGet := func(t *testing.T, tr *http.Transport) string { t.Helper(); trust(tr); return protoOf(t, s.URL) }
+	none := func(*testing.T, *http.Transport) string { return "none" }
 	for _, row := range []struct { //nolint:paralleltest // serial: each row sets http.DefaultTransport.
-		name string
-		tr   *http.Transport
-		want string
+		name, want string
+		before     func(*http.Transport)
+		under      func(*testing.T, *http.Transport) string // after Dials, in the test
+		later      func(*testing.T, *http.Transport) string // after the test
 	}{
-		{"timeouts alone", &http.Transport{TLSHandshakeTimeout: time.Minute, ResponseHeaderTimeout: time.Minute}, "HTTP/2.0"},
-		{"HTTP/2 turned off", &http.Transport{TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}}, "HTTP/1.1"},
+		{"a TLS config put in whole after", "HTTP/2.0 HTTP/2.0", nil, trustAndGet, protoNow},
+		{"a TLS config put in whole in a later test", "none HTTP/2.0", nil, none, trustAndGet},
+		{"GODEBUG set after", "HTTP/1.1 none", trust, func(t *testing.T, tr *http.Transport) string {
+			t.Helper()
+			t.Setenv("GODEBUG", "http2client=0")
+			return protoNow(t, tr)
+		}, none},
+		{"https registered after", "registered none", nil,
+			func(_ *testing.T, tr *http.Transport) (said string) {
+				defer func() {
+					if p := recover(); p != nil {
+						said = fmt.Sprint(p)
+					}
+				}()
+				tr.RegisterProtocol("https", roundTripper(func(*http.Request) (*http.Response, error) { return nil, errors.New("unused") }))
+				return "registered"
+			},
+			none},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			found := http.DefaultTransport
-			http.DefaultTransport = row.tr
-			t.Cleanup(func() { http.DefaultTransport = found })
-			ownRun(t)
-			proto := func() string { // the response's protocol, or the error's text
-				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL, nil)
-				if err != nil {
-					return err.Error()
-				}
-				resp, err := http.DefaultClient.Do(req)
-				if err != nil {
-					return err.Error()
-				}
-				_ = resp.Body.Close()
-				return resp.Proto
+			got := map[bool]string{}
+			for _, held := range []bool{false, true} {
+				t.Run(fmt.Sprint("held ", held), func(t *testing.T) {
+					tr := &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true}
+					if row.before != nil {
+						row.before(tr)
+					}
+					inDefault(t, tr)
+					var under string
+					failed := guarded(t, func(g *guardTB) {
+						if held {
+							Dials(g)
+						}
+						under = row.under(t, tr)
+					})
+					got[held] = strings.Join(append(failed, under, row.later(t, tr)), " ")
+				})
 			}
+			if got[false] != row.want || got[true] != row.want {
+				t.Errorf("with no Dials it went %q, and under Dials %q; want %q both", got[false], got[true], row.want)
+			}
+		})
+	}
+}
+
+// TestAFreshTransportChoosesAtTheRunsFirstDials: a fresh transport with timeouts alone in
+// http.DefaultTransport, which has made no request when the run's first Dials takes it, chooses its
+// protocols then, before the write that would turn HTTP/2 off, so it speaks HTTP/2 to a loopback
+// server through the guard, and again after the test; one whose empty TLSNextProto turns HTTP/2 off
+// speaks HTTP/1.1 in both. The trust in the server's certificate is put in after Dials, which
+// a transport no Dials took would choose HTTP/1.1 for at its first request: the case that still
+// differs, as Dials' doc says. Each row runs again with chose finding no once, as on a Go that names it
+// otherwise, and goes the same way. The planted reds: forward before the close, and the first row
+// speaks HTTP/1.1; HTTP/2 set in its Protocols, and the second speaks HTTP/2.
+//
+// What it costs when this fails: a test that calls Dials changes the protocol the code's own
+// transport speaks, in that test and every later one, so a test passes on HTTP/1.1 that the code
+// meets as HTTP/2 in production, or the other way round.
+func TestAFreshTransportChoosesAtTheRunsFirstDials(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	s, roots := h2Server(t)
+	for _, field := range []string{onceField, "nowhere"} { //nolint:paralleltest // serial: each sets http.DefaultTransport.
+		for _, row := range []struct {
+			name string
+			tr   func() *http.Transport
+			want string
+		}{
+			{"timeouts alone", func() *http.Transport {
+				return &http.Transport{TLSHandshakeTimeout: time.Minute, ResponseHeaderTimeout: time.Minute}
+			}, "HTTP/2.0"},
+			{"HTTP/2 turned off", func() *http.Transport {
+				return &http.Transport{TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}}
+			}, "HTTP/1.1"},
+		} {
+			t.Run(field+" "+row.name, func(t *testing.T) {
+				withOnceField(t, field)
+				tr := row.tr()
+				inDefault(t, tr)
+				var under string
+				var loopback int
+				failed := guarded(t, func(g *guardTB) {
+					d := Dials(g)
+					if tr.TLSClientConfig == nil {
+						tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+					}
+					tr.TLSClientConfig.RootCAs = roots
+					under = protoOf(t, s.URL)
+					loopback = d.Loopback()
+				})
+				after := protoOf(t, s.URL)
+				if under != row.want || after != row.want || loopback != 1 || len(failed) != 0 {
+					t.Errorf("the transport spoke %q under Dials, through %d dials of the guard, and %q after, and the test failed with %q; want %q both times, through 1 dial, and no failure", under, loopback, after, failed, row.want)
+				}
+			})
+		}
+	}
+}
+
+// TestAConnectionPooledBeforeDialsIsDialedAgainThroughTheGuard: a transport with the stock
+// ForceAttemptHTTP2 that made a request to a loopback server before Dials, so has chosen its
+// protocols and pooled the connection, dials again through the guard for a request to that server
+// under Dials, counted once, and again with chose finding no once. The planted red: no close where
+// chose says the transport has chosen, and the request rides the pooled connection, 0 counted.
+//
+// What it costs when this fails: a connection dialed before the test carries the test's requests
+// with no dial, so a host off the machine reached before Dials is reached again unrefused.
+func TestAConnectionPooledBeforeDialsIsDialedAgainThroughTheGuard(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	s := server(t)
+	for _, field := range []string{onceField, "nowhere"} { //nolint:paralleltest // serial: each sets http.DefaultTransport.
+		t.Run(field, func(t *testing.T) {
+			withOnceField(t, field)
+			inDefault(t, &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHTTP2: true})
+			before := get(t, http.DefaultClient, s.URL)
 			var under string
 			var loopback int
 			failed := guarded(t, func(g *guardTB) {
 				d := Dials(g)
-				if row.tr.TLSClientConfig == nil {
-					row.tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-				}
-				row.tr.TLSClientConfig.RootCAs = roots
-				under = proto()
+				under = get(t, http.DefaultClient, s.URL)
 				loopback = d.Loopback()
 			})
-			after := proto()
-			if under != row.want || after != row.want || loopback != 1 || len(failed) != 0 {
-				t.Errorf("the transport spoke %q under Dials, through %d dials of the guard, and %q after, and the test failed with %q; want %q both times, through 1 dial, and no failure", under, loopback, after, failed, row.want)
+			if before != "here" || under != "here" || loopback != 1 || len(failed) != 0 {
+				t.Errorf("before Dials got %q, and under it %q through %d dials of the guard, and the test failed with %q; want here, here through 1, and no failure", before, under, loopback, failed)
 			}
 		})
+	}
+}
+
+// TestTheForwardingDialCountsAndRefusesEachDialInOneTest: a test that dials twice to a loopback
+// server and twice off the machine through the held transport's DialContext, the function Dials
+// wrote, has each dial counted or refused: 2 counted, 2 refused, and the test fails once, naming
+// both, and Main's run with them.
+//
+// What it costs when this fails: a test whose code dials more than once is held for its first dial
+// alone, and a second dial off the machine goes unrefused or uncounted.
+func TestTheForwardingDialCountsAndRefusesEachDialInOneTest(t *testing.T) { //nolint:paralleltest // serial: Dials holds http.DefaultTransport and calls t.Setenv.
+	s := server(t)
+	tally := ownRun(t)
+	var loopback int
+	var errs []error
+	failed := guarded(t, func(g *guardTB) {
+		d := Dials(g)
+		tr, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			t.Errorf("http.DefaultTransport is a %T; want the stock *http.Transport", http.DefaultTransport)
+			return
+		}
+		for range 2 {
+			c, err := tr.DialContext(t.Context(), "tcp", s.Listener.Addr().String())
+			if err == nil {
+				_ = c.Close()
+			}
+			_, off := tr.DialContext(t.Context(), "tcp", offTarget)
+			errs = append(errs, err, off)
+		}
+		loopback = d.Loopback()
+	})
+	if len(errs) != 4 || errs[0] != nil || errs[2] != nil || errs[1] == nil || errs[3] == nil {
+		t.Errorf("the dials gave %v; want loopback made and off the machine refused, each time", errs)
+	}
+	if loopback != 2 || len(failed) != 1 || !strings.Contains(failed[0], "refused 2 dials") || len(tally.all()) != 2 {
+		t.Errorf("the guard counted %d, the test failed with %q, and Main's run kept %q; want 2 counted, one failure naming 2 refused, and 2 kept", loopback, failed, tally.all())
 	}
 }
 
