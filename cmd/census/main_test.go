@@ -24,6 +24,7 @@ func TestMain(m *testing.M) {
 // TestArgumentsTheCommandDoesNotTakeExitTwo: a flag it does not know and an argument after the flags
 // each exit 2, say why on stderr and print nothing on stdout, before any go command runs.
 func TestArgumentsTheCommandDoesNotTakeExitTwo(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -33,6 +34,7 @@ func TestArgumentsTheCommandDoesNotTakeExitTwo(t *testing.T) {
 		{"an argument after the flags", []string{"-C", ".", "std"}, `census: takes no arguments but -C, and was given ["std"]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			var out, errOut bytes.Buffer
 			if code := run(context.Background(), tc.args, &out, &errOut); code != 2 {
 				t.Fatalf("run(%q) exits %d, want 2; stderr:\n%s", tc.args, code, errOut.String())
@@ -50,6 +52,7 @@ func TestArgumentsTheCommandDoesNotTakeExitTwo(t *testing.T) {
 // TestAGoCommandThatFailsExitsOneAndSaysWhich: -C naming a folder that is not there fails the first go
 // command, go env; the command exits 1, names that go command on stderr and prints nothing on stdout.
 func TestAGoCommandThatFailsExitsOneAndSaysWhich(t *testing.T) {
+	t.Parallel()
 	gone := filepath.Join(t.TempDir(), "not-there")
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{"-C", gone}, &out, &errOut); code != 1 {
@@ -65,7 +68,7 @@ func TestAGoCommandThatFailsExitsOneAndSaysWhich(t *testing.T) {
 
 // floor are names of std that differ by system on any toolchain the module builds with: the census of
 // the go on PATH that lacks one has stopped reading what it reads.
-var floor = []string{
+var floor = []string{ //nolint:gochecknoglobals // the row's fixed list of names
 	"os.PathSeparator",
 	"os.PathListSeparator",
 	"os.Getuid",
@@ -82,6 +85,7 @@ var floor = []string{
 // reason, the floor's names among them; stderr is the one line of the toolchain and its counts, with
 // as many identifiers differing as stdout has lines.
 func TestTheCensusOfTheGoOnPathHoldsTheFloor(t *testing.T) {
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{"-C", t.TempDir()}, &out, &errOut); code != 0 {
 		t.Fatalf("run exits %d, want 0; stderr:\n%s", code, errOut.String())

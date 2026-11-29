@@ -52,7 +52,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if set.NArg() != 0 {
-		_, _ = fmt.Fprintf(stderr, "census: takes no arguments but -C, and was given %q\n", set.Args())
+		if _, err := fmt.Fprintf(stderr, "census: takes no arguments but -C, and was given %q\n", set.Args()); err != nil {
+			return 2
+		}
 		return 2
 	}
 	goTool := inDir(*dir)
@@ -81,7 +83,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 
 // failed says why the census stopped, and is the exit code for it.
 func failed(stderr io.Writer, err error) int {
-	_, _ = fmt.Fprintf(stderr, "census: %v\n", err)
+	if _, werr := fmt.Fprintf(stderr, "census: %v\n", err); werr != nil {
+		return 1
+	}
 	return 1
 }
 
@@ -89,7 +93,7 @@ func failed(stderr io.Writer, err error) int {
 // own variables after it. A failure carries what go wrote to stderr.
 func inDir(dir string) census.Go {
 	return func(ctx context.Context, env []string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: the go on PATH, with census's own arguments
 		cmd.Dir = dir
 		cmd.Env = append(append(os.Environ(), goEnv()...), env...)
 		var errOut bytes.Buffer
