@@ -193,7 +193,9 @@ any other address is refused before it is made, and the test fails at its end na
 Dials holds the transport `http.DefaultTransport` points to, in place, for the test's time, with no
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
-proxies through its own functions again. Where `http.DefaultTransport` is not an `*http.Transport`,
+proxies through its own functions again. It lets the transport set up HTTP/2 as it would before it
+writes a field, so the transport speaks HTTP/2 where it would have, in the test and after it
+(`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). Where `http.DefaultTransport` is not an `*http.Transport`,
 or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
 variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
 in either order. Main returns 1 and
@@ -215,8 +217,10 @@ What it cannot see: a raw syscall (`syscall.Connect`) or cgo's own connect, whic
 package; a child process, whose dials are its own; a dial the code makes with a dialer it builds
 without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own, a
 clone of `http.DefaultTransport` among them, and so an `http.Client` whose `Transport` is one,
-`http.DefaultClient` with a `Transport` of its own among them; a request on a connection the
-transport opened before the test and had in use as `Dials` took it, which needs no dial; where
+`http.DefaultClient` with a `Transport` of its own among them; a protocol registered on the
+transport with `RegisterProtocol`, HTTP/3 or x/net/http2 among them, whose round tripper dials by
+itself, as no registration can be seen; a request on a connection the transport opened before the
+test and had in use as `Dials` took it, which needs no dial; where
 `Dials` puts a copy in the variable, a client or RoundTripper that took the transport before the
 test; and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test
 ended, as `Dials` lets go of the transport at the test's end, so a goroutine leaked past the test
@@ -224,9 +228,10 @@ dials through the transport's own dial, unheld (`TestADefaultClientDialAfterTheT
 
 To hold the transport in place, the first `Dials` of the run writes its `DialContext` and `Proxy`
 once, each to a function that asks which `Dials` holds it; a later test's start and end are then an
-atomic store, so a goroutine leaked past a test races no write under `-race`. A goroutine an earlier
-test leaked that uses the transport at that first write races it, and so, where `Dials` puts a copy
-in the variable, does one that reads the variable as the copy goes in or comes out.
+atomic store, so a goroutine leaked past a test races no write under `-race`. A goroutine that uses
+the transport at that first write, one started before the test or leaked by an earlier one, races
+it, and so, where `Dials` puts a copy in the variable, does one that reads the variable as the copy
+goes in or comes out.
 `NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
 ## Systems
