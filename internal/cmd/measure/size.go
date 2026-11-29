@@ -312,7 +312,13 @@ import (
 // fields set before the run's first Dials hold on a transport that has made no request, and that one
 // which chose HTTP/2 by a request of its own fails under Dials even so. Read for removable code: no
 // code line is added.
-const Ceiling = 9549
+//
+// Raised by 25 to 9574, by measure, for cmd/apigate finding the repository from -dir under a git
+// hook: main.go 25, the package doc's paragraph on git's repository variables (5), run's doc one line
+// longer for its environment (1), the gate's environ field and its blank line (2), withoutVars with
+// its doc (9), and find's call of git rev-parse --local-env-vars, its stop and the filter (8). Read
+// for removable code: git names its own variables, so the gate keeps no list of them.
+const Ceiling = 9574
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
