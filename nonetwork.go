@@ -47,7 +47,8 @@ import (
 // stderr, saying the tests run with the network open and why, and runs them. A name that is no GOOS is
 // Main's error, so a misspelt name never opens the network.
 //
-// What it does not promise: that a test goes red where the code under test swallows the error, as
+// What it does not promise: that a test goes red where the code under test swallows the error (Dials
+// does, for the dials it holds), as
 // nothing counts the refused connections; that a daemon the test reaches over a Unix socket (Docker's)
 // or, on macOS, a mach service (nsurlsessiond, for a background URL session) stays off the network, as
 // the daemon connects for itself, outside the guard; on Linux, that a program a test starts that is not

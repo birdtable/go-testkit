@@ -332,7 +332,8 @@ func beneath(p, dir string) bool {
 // and Drop change the allow list for the run and its children. Before any of that it runs each
 // Before, in order, on the environment the process started in, and the first that says done ends it
 // with that Before's code and error, with no test run and nothing isolated. The folders it gives the
-// tests are Isolate's, named as made and not resolved, as Isolate says.
+// tests are Isolate's, named as made and not resolved, as Isolate says. A dial a Dials of the run
+// refused fails the run: Main's code is then 1 or more, and its error names each dial.
 func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 	return run(m, os.Environ(), opts)
 }
@@ -348,11 +349,19 @@ func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	if err != nil {
 		return 1, fmt.Errorf("the tests could not be given an environment of their own, so none ran: %w", err)
 	}
+	tally := &refusals{}
+	outer := runRefused.Swap(tally)
 	code := m.Run()
+	runRefused.Store(outer)
+	var errs []error
 	if err := restore(); err != nil {
-		return code, fmt.Errorf("the tests ran, and their environment was not put back: %w", err)
+		errs = append(errs, fmt.Errorf("the tests ran, and their environment was not put back: %w", err))
 	}
-	return code, nil
+	if off := tally.all(); len(off) > 0 {
+		code = max(code, 1)
+		errs = append(errs, fmt.Errorf("the tests ran, and Dials refused %d dials: %s", len(off), strings.Join(off, ", ")))
+	}
+	return code, errors.Join(errs...)
 }
 
 // Isolate gives the test process an environment of its own: it clears the environment, sets again

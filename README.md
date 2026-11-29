@@ -75,7 +75,7 @@ Linux, macOS and Windows alike. A package that cannot call it opts out with a
 
 | Package | What it does |
 |---|---|
-| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks (`NoLeaks`, `NoOpenFiles`, `Isolated`), a bounded rerun (`Rerun`), probes (`Link`, `Modes`, `OtherAccount`), plants (`Socket`: a file that is not regular, inside a folder, on every system) and `Scale` for waits under `-race` and load. |
+| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks (`NoLeaks`, `NoOpenFiles`, `Isolated`, `Dials`), a bounded rerun (`Rerun`), probes (`Link`, `Modes`, `OtherAccount`), plants (`Socket`: a file that is not regular, inside a folder, on every system) and `Scale` for waits under `-race` and load. |
 | [`fake`](https://pkg.go.dev/github.com/birdtable/go-testkit/fake) | Builds a stand-in program that prints, writes, runs and exits as told, the same on every system, in place of a shell script. |
 | [`canary`](https://pkg.go.dev/github.com/birdtable/go-testkit/canary) | Plants fake secrets and fails the test if one reaches a file, a SQLite file, an entry of a zip archive, a log or a returned value, raw or encoded, never printing the value. |
 | [`sizecap`](https://pkg.go.dev/github.com/birdtable/go-testkit/sizecap) | Proves a parser's size cap at its edge: an input of exactly the cap is taken, one byte more is refused with the caller's error, in bounded memory, for any format. |
@@ -167,7 +167,8 @@ On Linux the rerun's `GODEBUG` ends with `netdns=go`, after any settings you gav
 binary, and a Go program it starts with that environment, look names up with Go's own resolver, which
 fails under the guard.
 
-What it does not promise: a red test where the code under test swallows the error. Also outside the
+What it does not promise: a red test where the code under test swallows the error; `Dials`, below,
+gives one for the dials it holds. Also outside the
 guard is a daemon reached over a Unix socket, such as Docker's, or on macOS over a mach service, such
 as nsurlsessiond for a background URL session: the daemon connects for itself. On Linux a
 program a test starts that is not Go may look a name up through the C library, whose resolver can
@@ -175,6 +176,41 @@ reach nscd or systemd-resolved over a Unix socket and so carry the name out. Its
 fail. On macOS the sandbox counts every address of the host as localhost, so a connect to one of the
 host's own addresses is allowed: a service the host runs on `0.0.0.0` is reachable through any of its
 addresses, as it is through loopback. No packet of it leaves the machine.
+
+### A dial the code swallows
+
+`testkit.Dials(t)` makes a refused dial fail the test, whatever the code under test did with the
+error, and Main's run with it:
+
+```go
+d := testkit.Dials(t)
+client := &http.Client{Transport: &http.Transport{DialContext: d.DialContext}}
+```
+
+A dial through `d.DialContext`, or through `http.DefaultTransport`, reaches loopback and is counted
+by `d.Loopback()`. `localhost` is dialed as `127.0.0.1`, then `::1`, and never looked up. A dial to
+any other address is refused before it is made, and the test fails at its end naming the address.
+Dials holds `http.DefaultTransport` for the test's time, with no proxy, so `http.DefaultClient` and
+`http.Get` are held too, and puts back the transport it found at the test's end. Main returns 1 and
+an error naming each refused dial, so a dial a goroutine makes after its test ended, through
+`d.DialContext` or a transport or client that holds it, still fails the run. It needs no
+`NoNetwork`, and works on every system.
+
+| Refused | Says | Test |
+|---|---|---|
+| A dial to an address that is not loopback, a name other than `localhost` among them, through `DialContext` or `http.DefaultTransport` | the test fails at its end, `Dials refused 1 dials`, and the dial | `TestADialOffTheMachineIsRefusedAndFailsTheTestNamingIt`, `TestTheDefaultTransportIsHeldAndALaterTestGetsItBack` |
+| A network other than tcp and udp, a Unix socket's among them, or a port that is not a number | the dial's error, `it lets through tcp and udp to loopback alone` | `TestDialsLetsThroughLoopbackAloneWithoutALookup` |
+| Any refused dial in Main's run, a dial after its test ended through `DialContext` among them | Main's error, `Dials refused 2 dials`, and each dial | `TestADialRefusedByDialsFailsMainsRun` |
+| A second `Dials` while one holds the transport | the test fails, `another Dials holds http.DefaultTransport` | `TestASecondDialsWhileOneHoldsTheTransportFailsTheTest` |
+| `Dials` in a parallel test, as the transport is the process's | `t.Setenv`'s panic | `TestDialsInAParallelTestPanics` |
+
+What it cannot see: a raw syscall (`syscall.Connect`) or cgo's own connect, which go past Go's `net`
+package; a child process, whose dials are its own; and a dial the code makes with a dialer it builds
+without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own;
+and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test ended,
+as the test's end put back the transport it found, so a goroutine leaked past the test dials through
+that, unheld (`TestADefaultClientDialAfterTheTestEndedGoesPastDials`).
+`NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
 ## Systems
 
