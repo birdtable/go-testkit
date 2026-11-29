@@ -227,7 +227,10 @@ runs. What still differs:
    set false on the copy through the variable, fails the copy's requests to an HTTP/2 server
    ("malformed HTTP response", or EOF) where with no `Dials` the transport would speak HTTP/1.1
    (`TestACopiedTransportChoosesAtItsFirstRequestInTheTest`). Set `GODEBUG` and the fields before
-   the run's first `Dials`: that holds.
+   the transport's first request and the run's first `Dials`: that holds. A transport that already
+   chose HTTP/2 by a request of its own, then has `GODEBUG` or a field like these set, fails under
+   `Dials` even when that comes before the run's first `Dials`, where with no `Dials` it keeps
+   HTTP/2.
 3. A transport on which each of the fields 1 names that was set is set back to its zero value after
    the run's first `Dials`, before its first request, chooses HTTP/1.1, where with no `Dials` it
    would choose HTTP/2, as the guard's `DialContext` stays.
