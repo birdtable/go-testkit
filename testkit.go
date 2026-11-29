@@ -359,7 +359,7 @@ func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	}
 	if off := tally.all(); len(off) > 0 {
 		code = max(code, 1)
-		errs = append(errs, fmt.Errorf("the tests ran, and Dials refused %d dials off the machine: %s", len(off), strings.Join(off, ", ")))
+		errs = append(errs, fmt.Errorf("the tests ran, and Dials refused %d dials: %s", len(off), strings.Join(off, ", ")))
 	}
 	return code, errors.Join(errs...)
 }

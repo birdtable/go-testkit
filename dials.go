@@ -30,15 +30,19 @@ import (
 // Unix socket's among them. Loopback counts each dial let through, made or not.
 //
 // A refused dial fails Main's run too, beside t: Main returns a code of 1 or more and an error that
-// names each address refused, so a dial a goroutine of t makes after t ended, which t can no longer
-// report, still fails the run. Outside Main's run it fails t alone. As the transport is the
-// process's, Dials may not be used in a parallel test, or in one whose parent is parallel: it calls
-// t.Setenv, which panics there. A second Dials while one holds the transport fails t.
+// names each address refused, so a dial a goroutine of t makes after t ended, through DialContext or
+// a transport or client that holds it, which t can no longer report, still fails the run. Outside
+// Main's run it fails t alone. As the transport is the process's, Dials may not be used in a
+// parallel test, or in one whose parent is parallel: it calls t.Setenv, which panics there. A
+// second Dials while one holds the transport fails t.
 //
 // What it cannot see, each as it is: a raw syscall (syscall.Connect) and cgo's own connect, which go
-// past Go's net package; a child process, whose dials are its own; and a dial the code makes with a
+// past Go's net package; a child process, whose dials are its own; a dial the code makes with a
 // dialer it builds without DialContext, net.Dial, a net.Dialer of its own or an http.Transport of its
-// own. NoNetwork refuses all of them at the system, on macOS and Linux, though it counts none.
+// own; and a dial through http.DefaultTransport, http.DefaultClient or http.Get after t ended, as an
+// http.Client reads http.DefaultTransport at each request, and t's cleanup put back the one it found,
+// so a goroutine leaked past t dials through that, unheld. NoNetwork refuses all of them at the
+// system, on macOS and Linux, though it counts none.
 func Dials(t testing.TB) *DialGuard {
 	t.Helper()
 	t.Setenv(dialsVar, "held") // panics in a parallel test, as the transport is the process's
@@ -58,7 +62,7 @@ func Dials(t testing.TB) *DialGuard {
 		refused := slices.Clone(g.refused)
 		g.mu.Unlock()
 		if len(refused) > 0 {
-			t.Errorf("testkit: Dials refused %d dials off the machine, which fail the test whatever the code did with the error: %s", len(refused), strings.Join(refused, ", "))
+			t.Errorf("testkit: Dials refused %d dials, which fail the test whatever the code did with the error: %s", len(refused), strings.Join(refused, ", "))
 		}
 	})
 	return g

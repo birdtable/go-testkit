@@ -250,6 +250,46 @@ func TestTheDefaultTransportIsHeldAndALaterTestGetsItBack(t *testing.T) { //noli
 	}
 }
 
+// TestADefaultClientDialAfterTheTestEndedGoesPastDials: what Dials cannot see, as its doc says. A
+// goroutine of a test that Dials held, which waits for the test's end and then calls http.Get,
+// which goes through http.DefaultClient, dials through the transport the end put back, not the
+// guard: the dial is made, Dials counts none, and Main's run passes. The request goes to a loopback
+// server, so the row sends nothing off the machine; one to any other address goes the same way,
+// unrefused.
+//
+// What it costs when this fails: nothing is lost, but the doc and the README promise less than
+// Dials does, and the cannot-see lists name a case that is held.
+func TestADefaultClientDialAfterTheTestEndedGoesPastDials(t *testing.T) { //nolint:paralleltest // serial: run clears the process's environment, and Dials holds http.DefaultTransport.
+	s := server(t)
+	var d *DialGuard
+	var body string
+	var gerr error
+	ended := make(chan struct{})
+	done := make(chan struct{})
+	code, err := run(runner(func() int {
+		guarded(t, func(g *guardTB) {
+			d = Dials(g)
+			go func() { // leaked past the test, as the code under test leaves it
+				defer close(done)
+				<-ended
+				resp, err := http.Get(s.URL) //nolint:noctx // http.Get is the call the guard held during the test
+				if gerr = err; err == nil {
+					defer func() { _ = resp.Body.Close() }()
+					b, rerr := io.ReadAll(resp.Body)
+					body, gerr = string(b), rerr
+				}
+			}()
+		})
+		close(ended)
+		<-done
+		return 0
+	}), os.Environ(), nil)
+	http.DefaultClient.CloseIdleConnections()
+	if body != "here" || gerr != nil || d.Loopback() != 0 || code != 0 || err != nil {
+		t.Errorf("http.Get after the test ended got %q, %v with %d dials counted, and the run gave %d, %v; want here, 0 counted, 0 and no error", body, gerr, d.Loopback(), code, err)
+	}
+}
+
 // TestASecondDialsWhileOneHoldsTheTransportFailsTheTest: a second Dials while one holds the
 // transport fails the test, and the first's end still puts back the transport it found.
 //

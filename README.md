@@ -192,20 +192,24 @@ by `d.Loopback()`. `localhost` is dialed as `127.0.0.1`, then `::1`, and never l
 any other address is refused before it is made, and the test fails at its end naming the address.
 Dials holds `http.DefaultTransport` for the test's time, with no proxy, so `http.DefaultClient` and
 `http.Get` are held too, and puts back the transport it found at the test's end. Main returns 1 and
-an error naming each refused dial, so a dial a goroutine makes after its test ended still fails the
-run. It needs no `NoNetwork`, and works on every system.
+an error naming each refused dial, so a dial a goroutine makes after its test ended, through
+`d.DialContext` or a transport or client that holds it, still fails the run. It needs no
+`NoNetwork`, and works on every system.
 
 | Refused | Says | Test |
 |---|---|---|
-| A dial to an address that is not loopback, a name other than `localhost` among them, through `DialContext` or `http.DefaultTransport` | the test fails at its end, `Dials refused 1 dials off the machine`, and the dial | `TestADialOffTheMachineIsRefusedAndFailsTheTestNamingIt`, `TestTheDefaultTransportIsHeldAndALaterTestGetsItBack` |
+| A dial to an address that is not loopback, a name other than `localhost` among them, through `DialContext` or `http.DefaultTransport` | the test fails at its end, `Dials refused 1 dials`, and the dial | `TestADialOffTheMachineIsRefusedAndFailsTheTestNamingIt`, `TestTheDefaultTransportIsHeldAndALaterTestGetsItBack` |
 | A network other than tcp and udp, a Unix socket's among them, or a port that is not a number | the dial's error, `it lets through tcp and udp to loopback alone` | `TestDialsLetsThroughLoopbackAloneWithoutALookup` |
-| Any refused dial in Main's run, a dial after its test ended among them | Main's error, `Dials refused 2 dials off the machine`, and each dial | `TestADialRefusedByDialsFailsMainsRun` |
+| Any refused dial in Main's run, a dial after its test ended through `DialContext` among them | Main's error, `Dials refused 2 dials`, and each dial | `TestADialRefusedByDialsFailsMainsRun` |
 | A second `Dials` while one holds the transport | the test fails, `another Dials holds http.DefaultTransport` | `TestASecondDialsWhileOneHoldsTheTransportFailsTheTest` |
 | `Dials` in a parallel test, as the transport is the process's | `t.Setenv`'s panic | `TestDialsInAParallelTestPanics` |
 
 What it cannot see: a raw syscall (`syscall.Connect`) or cgo's own connect, which go past Go's `net`
 package; a child process, whose dials are its own; and a dial the code makes with a dialer it builds
-without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own.
+without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own;
+and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test ended,
+as the test's end put back the transport it found, so a goroutine leaked past the test dials through
+that, unheld (`TestADefaultClientDialAfterTheTestEndedGoesPastDials`).
 `NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
 ## Systems
