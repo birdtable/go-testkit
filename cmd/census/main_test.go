@@ -116,3 +116,26 @@ func TestTheCensusOfTheGoOnPathHoldsTheFloor(t *testing.T) {
 		t.Errorf("stderr says %s differ, and stdout has %s lines", m[4], want)
 	}
 }
+
+// TestEveryGoCommandRunsTheGoOnPathWithNoWorkspaceAndCgoOff: under a caller whose environment names
+// another toolchain, a go.work and cgo on, each go command the census runs, from a folder holding that
+// go.work, still runs the go on PATH, with no workspace and cgo off. Without GOTOOLCHAIN=local the go
+// on PATH would switch to go1.999, which no proxy serves, and go env would fail.
+func TestEveryGoCommandRunsTheGoOnPathWithNoWorkspaceAndCgoOff(t *testing.T) {
+	// serial: it sets the process's environment.
+	dir := t.TempDir()
+	work := filepath.Join(dir, "go.work")
+	if err := os.WriteFile(work, []byte("go 1.21\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOTOOLCHAIN", "go1.999")
+	t.Setenv("GOWORK", work)
+	t.Setenv("CGO_ENABLED", "1")
+	out, err := inDir(dir)(context.Background(), nil, "env", "GOTOOLCHAIN", "GOWORK", "CGO_ENABLED")
+	if err != nil {
+		t.Fatalf("go env under GOTOOLCHAIN=go1.999, GOWORK=%s and CGO_ENABLED=1: %v", work, err)
+	}
+	if got, want := string(out), "local\noff\n0\n"; got != want {
+		t.Errorf("go env GOTOOLCHAIN GOWORK CGO_ENABLED gives %q, want %q", got, want)
+	}
+}
