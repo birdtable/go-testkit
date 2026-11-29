@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,8 +143,9 @@ func TestEveryGoCommandRunsTheGoOnPathWithNoWorkspaceAndCgoOff(t *testing.T) {
 
 // TestListEnvKeepsTheCallersGoEnvFileOut: under a caller whose go env file holds
 // GOFLAGS=-tags=purego, as go env -w writes it, and whose environment's GOFLAGS is empty, a go list
-// the census runs in census.ListEnv builds with no tag of that file. The same go list without
-// ListEnv builds with purego, so the file is read, and an empty GOFLAGS alone does not keep it out.
+// the census runs in census.ListEnv, for linux/amd64 from any host, builds with no tag of that file.
+// The same go list without ListEnv builds with purego, so the file is read, and an empty GOFLAGS
+// alone does not keep it out.
 func TestListEnvKeepsTheCallersGoEnvFileOut(t *testing.T) {
 	// serial: it sets the process's environment.
 	dir := t.TempDir()
@@ -163,7 +163,7 @@ func TestListEnvKeepsTheCallersGoEnvFileOut(t *testing.T) {
 	if got, want := string(out), "[purego]\n"; got != want {
 		t.Fatalf("go list's tags without ListEnv are %q, want %q: the go env file was not read", got, want)
 	}
-	env := census.ListEnv(census.Port{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH})
+	env := census.ListEnv(census.Port{GOOS: "linux", GOARCH: "amd64"})
 	out, err = inDir(dir)(context.Background(), env, tags...)
 	if err != nil {
 		t.Fatalf("go list in ListEnv under GOENV=%s: %v", file, err)
