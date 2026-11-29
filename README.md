@@ -79,9 +79,11 @@ Linux, macOS and Windows alike. A package that cannot call it opts out with a
 | [`fake`](https://pkg.go.dev/github.com/birdtable/go-testkit/fake) | Builds a stand-in program that prints, writes, runs and exits as told, the same on every system, in place of a shell script. |
 | [`canary`](https://pkg.go.dev/github.com/birdtable/go-testkit/canary) | Plants fake secrets and fails the test if one reaches a file, a SQLite file, an entry of a zip archive, a log or a returned value, raw or encoded, never printing the value. |
 | [`sizecap`](https://pkg.go.dev/github.com/birdtable/go-testkit/sizecap) | Proves a parser's size cap at its edge: an input of exactly the cap is taken, one byte more is refused with the caller's error, in bounded memory, for any format. |
+| [`census`](https://pkg.go.dev/github.com/birdtable/go-testkit/census) | Experimental. Every identifier of the standard library that differs by system, and why, read from the files the go tool builds for each first-class port. |
 | [`contain`](contain) | A module of its own: reruns the test binary inside a containment, so a test that signals or mounts reaches nothing outside it. |
 | [`taskfile`](taskfile) | A module of its own: checks in a test that a repository's Taskfile.yml calls Go and keeps no logic in shell. |
 | [`cmd/apigate`](https://pkg.go.dev/github.com/birdtable/go-testkit/cmd/apigate) | The API gate of one module: the systems differ only as declared, breaking changes are listed, and the stability marks hold. |
+| [`cmd/census`](https://pkg.go.dev/github.com/birdtable/go-testkit/cmd/census) | Experimental. Prints the census of the standard library for the go on PATH: `go run github.com/birdtable/go-testkit/cmd/census`. |
 
 `contain` and `taskfile` are separate modules, so a test binary that only isolates links none of
 what they need:
@@ -93,7 +95,7 @@ go get github.com/birdtable/go-testkit/taskfile   # the test that checks Taskfil
 
 ### Built on
 
-The root module, `testkit`, `fake`, `canary`, `sizecap` and `cmd/apigate`, imports the standard library only. The other
+The root module, `testkit`, `fake`, `canary`, `sizecap`, `census`, `cmd/apigate` and `cmd/census`, imports the standard library only. The other
 two modules require what they are built on:
 
 - [`kernel.org/pub/linux/libs/security/libcap/cap`](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap),

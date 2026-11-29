@@ -1,0 +1,3 @@
+kind: Added
+body: 'cmd/census: a new command, experimental. `go run github.com/birdtable/go-testkit/cmd/census [-C folder]` prints the census of the standard library for the go on PATH, as `census.Census.TSV` writes it, and one stderr line of the toolchain and its counts. It runs go with `GOTOOLCHAIN=local`, `GOWORK=off` and `CGO_ENABLED=0`, so the census is of the go that runs. It exits 0 when the census is printed, 1 when a go command fails or the census reads nothing, and 2 for arguments it does not take.'
+time: 2026-11-29T12:00:00.000000+00:00
