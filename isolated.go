@@ -13,7 +13,8 @@ import (
 // global configuration, the settings of pinned and, under GoOffline, those of offline; t.TempDir is
 // beneath its folder; and the environment holds nothing Clean would drop, so no name beyond the fixed
 // kept list, the run's Keep and what Isolate set. A nameless entry, as Windows keeps for each drive's
-// current folder, is the system's, and is read past as Clean drops it. Each test binary makes a folder
+// current folder, is the system's, and is read past as Clean drops it; so is TESTKIT_DIALS while a
+// Dials holds the transport, as that Dials set it for the test's time. Each test binary makes a folder
 // of its own and Isolated asks for that one, so no name per package is needed to tell them apart.
 func Isolated(t testing.TB) {
 	t.Helper()
@@ -42,7 +43,7 @@ func Isolated(t testing.TB) {
 	read := 0
 	for _, kv := range os.Environ() {
 		k, v, _ := strings.Cut(kv, "=")
-		if k == "" {
+		if k == "" || k == dialsVar && v == "held" && transportHolder.Load() != nil {
 			continue
 		}
 		if !in.passes(k, v) {

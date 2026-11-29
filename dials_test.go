@@ -1,6 +1,8 @@
 package testkit
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -213,8 +216,8 @@ func TestDialsLetsThroughLoopbackAloneWithoutALookup(t *testing.T) {
 }
 
 // TestTheDefaultTransportIsHeldAndALaterTestGetsItBack: under Dials, http.DefaultClient is refused
-// off the machine and reaches a loopback server, counted; at the test's end the transport it found
-// is back, so a later test dials as before.
+// off the machine and reaches a loopback server, counted, through the transport found, held in place;
+// at the test's end that transport is let go, so a later test dials as before.
 //
 // What it costs when this fails: http.Get goes out past the guard, or every test after the guarded
 // one dials through a guard whose test has ended.
@@ -223,8 +226,8 @@ func TestTheDefaultTransportIsHeldAndALaterTestGetsItBack(t *testing.T) { //noli
 	found := http.DefaultTransport
 	t.Run("held", func(t *testing.T) { //nolint:paralleltest // serial: Dials holds http.DefaultTransport.
 		d := Dials(t)
-		if http.DefaultTransport == found {
-			t.Fatal("http.DefaultTransport is the one found; want it held")
+		if http.DefaultTransport != found {
+			t.Fatalf("http.DefaultTransport is %T %p under Dials; want the one found, %p, held in place", http.DefaultTransport, http.DefaultTransport, found)
 		}
 		if body := get(t, http.DefaultClient, s.URL); body != "here" || d.Loopback() != 1 {
 			t.Errorf("the loopback server answered %q over %d dials counted; want here and 1", body, d.Loopback())
@@ -399,3 +402,182 @@ func TestTheHeldTransportDialsThroughTheGuardWithNoProxy(t *testing.T) {
 type roundTripper func(*http.Request) (*http.Response, error)
 
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// pointerTripper is an http.RoundTripper that is not an *http.Transport, and compares as a pointer.
+type pointerTripper struct{ _ int }
+
+func (*pointerTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("pointerTripper makes no request")
+}
+
+// TestAClientThatTookTheDefaultTransportBeforeDialsIsHeld: a client, and a RoundTripper built around
+// the transport, that took http.DefaultTransport before Dials, as a package-level client or one built
+// at init or in TestMain does, dial through the guard: a request off the machine is refused and fails
+// the test naming the address, and one to a loopback server is counted. At the test's end
+// http.DefaultTransport is the transport found.
+//
+// What it costs when this fails: a client built before the test dials off the machine unseen, and
+// the test passes while its code reaches the network.
+func TestAClientThatTookTheDefaultTransportBeforeDialsIsHeld(t *testing.T) { //nolint:paralleltest // serial: Dials holds http.DefaultTransport and calls t.Setenv.
+	s := server(t)
+	found := http.DefaultTransport
+	early := &http.Client{Transport: found}
+	wrapped := &http.Client{Transport: roundTripper(func(r *http.Request) (*http.Response, error) { return found.RoundTrip(r) })}
+	ownRun(t)
+	var d *DialGuard
+	var offErr error
+	var body string
+	failed := guarded(t, func(g *guardTB) {
+		d = Dials(g)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+offTarget+"/", nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		resp, err := early.Do(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		offErr = err
+		body = get(t, wrapped, s.URL)
+	})
+	early.CloseIdleConnections()
+	if offErr == nil || !strings.Contains(offErr.Error(), offTarget) || len(failed) != 1 || !strings.Contains(failed[0], offTarget) {
+		t.Errorf("a client built before Dials got %v off the machine, and the test failed with %q; want it refused and the test failed, each naming the address", offErr, failed)
+	}
+	if body != "here" || d.Loopback() != 1 {
+		t.Errorf("a RoundTripper built around the transport before Dials got %q over %d dials counted; want here and 1", body, d.Loopback())
+	}
+	if http.DefaultTransport != found {
+		t.Errorf("http.DefaultTransport is %p after the test; want the one found, %p", http.DefaultTransport, found)
+	}
+}
+
+// TestTheTransportDialsAndProxiesThroughItsOwnAgainAfterTheTest: an *http.Transport in
+// http.DefaultTransport with a proxy and a dial of its own gives no proxy and dials through the guard
+// while Dials holds it, and gives its own proxy and dials through its own dial again at the test's
+// end, the next Dials's too; one with the deprecated Dial alone, and one with no dial, are held the
+// same, and dial as they did after.
+//
+// What it costs when this fails: a request under Dials goes to a proxy on loopback, which the guard
+// lets through, and the proxy carries it off the machine; or every test after a guarded one dials
+// through a guard, or a proxy, that is not its own.
+func TestTheTransportDialsAndProxiesThroughItsOwnAgainAfterTheTest(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	s := server(t)
+	proxy, err := url.Parse("http://127.0.0.1:3128")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/", nil)
+	errOwn := errors.New("the transport's own dial")
+	var own atomic.Int32
+	ownDial := func(context.Context, string, string) (net.Conn, error) { own.Add(1); return nil, errOwn }
+	for _, row := range []struct { //nolint:paralleltest // serial: each row sets http.DefaultTransport.
+		name string
+		tr   *http.Transport
+		want func(error) bool
+	}{
+		{"a proxy and a DialContext", &http.Transport{Proxy: http.ProxyURL(proxy), DialContext: ownDial}, func(err error) bool { return errors.Is(err, errOwn) }},
+		{"the deprecated Dial", &http.Transport{Dial: func(n, a string) (net.Conn, error) { return ownDial(t.Context(), n, a) }}, func(err error) bool { return errors.Is(err, errOwn) }}, //nolint:staticcheck // the deprecated Dial is the field this row holds
+		{"no dial", &http.Transport{}, func(err error) bool { return err == nil }},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			found := http.DefaultTransport
+			http.DefaultTransport = row.tr
+			t.Cleanup(func() { http.DefaultTransport = found })
+			ownRun(t)
+			for range 2 {
+				own.Store(0)
+				failed := guarded(t, func(g *guardTB) {
+					Dials(g)
+					if http.DefaultTransport != row.tr {
+						t.Errorf("http.DefaultTransport is %p under Dials; want the transport found, %p, held in place", http.DefaultTransport, row.tr)
+					}
+					if row.tr.Proxy != nil {
+						if u, err := row.tr.Proxy(req); u != nil || err != nil {
+							t.Errorf("the held transport's proxy is %v, %v; want none", u, err)
+						}
+					}
+					if row.tr.DialContext == nil {
+						t.Error("the held transport has no DialContext; want the guard's")
+					} else if _, err := row.tr.DialContext(t.Context(), "tcp", offTarget); err == nil || !strings.Contains(err.Error(), "Dials refused") {
+						t.Errorf("the held transport dialed %s with %v; want the guard's refusal", offTarget, err)
+					}
+				})
+				if len(failed) != 1 || own.Load() != 0 {
+					t.Errorf("the test failed with %q, and the transport's own dial ran %d times; want one failure and 0", failed, own.Load())
+				}
+				if row.tr.Proxy != nil {
+					if u, err := row.tr.Proxy(req); u == nil || u.String() != proxy.String() || err != nil {
+						t.Errorf("the transport's proxy after the test is %v, %v; want its own, %s", u, err, proxy)
+					}
+				}
+				if row.tr.DialContext == nil {
+					continue // as before Dials: nothing of Dials is left in the transport
+				}
+				c, err := row.tr.DialContext(t.Context(), "tcp", s.Listener.Addr().String())
+				if c != nil {
+					_ = c.Close()
+				}
+				if !row.want(err) {
+					t.Errorf("the transport dialed after the test with %v; want what its own dial gives", err)
+				}
+			}
+		})
+	}
+}
+
+// TestATransportDialsCannotHoldInPlaceIsCopiedForTheTest: where http.DefaultTransport is
+// not an *http.Transport, or dials TLS through a function of its own, Dials puts a copy that dials
+// through the guard in the variable for the test's time, and the one found back at its end.
+//
+// What it costs when this fails: http.Get goes out past the guard through a TLS dial of the
+// transport's own, or every later test dials through a guard whose test has ended.
+func TestATransportDialsCannotHoldInPlaceIsCopiedForTheTest(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	var d net.Dialer
+	for _, tr := range []http.RoundTripper{
+		&http.Transport{DialTLSContext: d.DialContext},
+		&pointerTripper{},
+	} {
+		found := http.DefaultTransport
+		http.DefaultTransport = tr
+		var held http.RoundTripper
+		guarded(t, func(g *guardTB) {
+			Dials(g)
+			held = http.DefaultTransport
+		})
+		after := http.DefaultTransport
+		http.DefaultTransport = found
+		if h, ok := held.(*http.Transport); !ok || h == tr || h.DialTLSContext != nil || h.DialContext == nil {
+			t.Errorf("for a %T, Dials put %T in the variable; want a copy of its own with no TLS dial and the guard's", tr, held)
+		}
+		if after != tr {
+			t.Errorf("for a %T, http.DefaultTransport after the test is %T; want the one found", tr, after)
+		}
+	}
+}
+
+// TestDialsAndIsolatedWorkInEitherOrder: Isolated passes a test that called Dials before it or after
+// it, as the variable Dials sets is read past while a Dials holds the transport. The planted red is
+// Isolated with no reading past it: Dials then Isolated fails with TESTKIT_DIALS is set, and Clean
+// drops it.
+//
+// What it costs when this fails: a test that checks its own isolation and holds its dials fails
+// falsely, so one of the two is left out.
+func TestDialsAndIsolatedWorkInEitherOrder(t *testing.T) { //nolint:paralleltest // serial: Dials holds http.DefaultTransport and calls t.Setenv.
+	for _, first := range []string{"Dials", "Isolated"} { //nolint:paralleltest // serial: Dials holds http.DefaultTransport.
+		t.Run(first+" first", func(t *testing.T) {
+			var says []string
+			failed := guarded(t, func(g *guardTB) {
+				if first == "Isolated" {
+					says = append(says, isolatedSays(&recordTB{TB: t}))
+				}
+				Dials(g)
+				says = append(says, isolatedSays(&recordTB{TB: t}))
+			})
+			if strings.Join(says, "") != "" || len(failed) != 0 {
+				t.Errorf("Isolated said %q, and the test failed with %q; want both passed", says, failed)
+			}
+		})
+	}
+}

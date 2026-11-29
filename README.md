@@ -190,8 +190,13 @@ client := &http.Client{Transport: &http.Transport{DialContext: d.DialContext}}
 A dial through `d.DialContext`, or through `http.DefaultTransport`, reaches loopback and is counted
 by `d.Loopback()`. `localhost` is dialed as `127.0.0.1`, then `::1`, and never looked up. A dial to
 any other address is refused before it is made, and the test fails at its end naming the address.
-Dials holds `http.DefaultTransport` for the test's time, with no proxy, so `http.DefaultClient` and
-`http.Get` are held too, and puts back the transport it found at the test's end. Main returns 1 and
+Dials holds the transport `http.DefaultTransport` points to, in place, for the test's time, with no
+proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
+before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
+proxies through its own functions again. Where `http.DefaultTransport` is not an `*http.Transport`,
+or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
+variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
+in either order. Main returns 1 and
 an error naming each refused dial, so a dial a goroutine makes after its test ended, through
 `d.DialContext` or a transport or client that holds it, still fails the run. It needs no
 `NoNetwork`, and works on every system.
@@ -199,17 +204,29 @@ an error naming each refused dial, so a dial a goroutine makes after its test en
 | Refused | Says | Test |
 |---|---|---|
 | A dial to an address that is not loopback, a name other than `localhost` among them, through `DialContext` or `http.DefaultTransport` | the test fails at its end, `Dials refused 1 dials`, and the dial | `TestADialOffTheMachineIsRefusedAndFailsTheTestNamingIt`, `TestTheDefaultTransportIsHeldAndALaterTestGetsItBack` |
+| The same through a client or RoundTripper that took `http.DefaultTransport` before `Dials` | the test fails at its end, `Dials refused 1 dials`, and the dial | `TestAClientThatTookTheDefaultTransportBeforeDialsIsHeld` |
+| A proxy of `http.DefaultTransport`'s own, or a dial of its own, a TLS dial among them, while `Dials` holds it | no proxy, and the guard's dial; at the test's end, its own again | `TestTheTransportDialsAndProxiesThroughItsOwnAgainAfterTheTest`, `TestATransportDialsCannotHoldInPlaceIsCopiedForTheTest` |
 | A network other than tcp and udp, a Unix socket's among them, or a port that is not a number | the dial's error, `it lets through tcp and udp to loopback alone` | `TestDialsLetsThroughLoopbackAloneWithoutALookup` |
 | Any refused dial in Main's run, a dial after its test ended through `DialContext` among them | Main's error, `Dials refused 2 dials`, and each dial | `TestADialRefusedByDialsFailsMainsRun` |
 | A second `Dials` while one holds the transport | the test fails, `another Dials holds http.DefaultTransport` | `TestASecondDialsWhileOneHoldsTheTransportFailsTheTest` |
 | `Dials` in a parallel test, as the transport is the process's | `t.Setenv`'s panic | `TestDialsInAParallelTestPanics` |
 
 What it cannot see: a raw syscall (`syscall.Connect`) or cgo's own connect, which go past Go's `net`
-package; a child process, whose dials are its own; and a dial the code makes with a dialer it builds
-without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own;
-and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test ended,
-as the test's end put back the transport it found, so a goroutine leaked past the test dials through
-that, unheld (`TestADefaultClientDialAfterTheTestEndedGoesPastDials`).
+package; a child process, whose dials are its own; a dial the code makes with a dialer it builds
+without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own, a
+clone of `http.DefaultTransport` among them, and so an `http.Client` whose `Transport` is one,
+`http.DefaultClient` with a `Transport` of its own among them; a request on a connection the
+transport opened before the test and had in use as `Dials` took it, which needs no dial; where
+`Dials` puts a copy in the variable, a client or RoundTripper that took the transport before the
+test; and a dial through `http.DefaultTransport`, `http.DefaultClient` or `http.Get` after the test
+ended, as `Dials` lets go of the transport at the test's end, so a goroutine leaked past the test
+dials through the transport's own dial, unheld (`TestADefaultClientDialAfterTheTestEndedGoesPastDials`).
+
+To hold the transport in place, the first `Dials` of the run writes its `DialContext` and `Proxy`
+once, each to a function that asks which `Dials` holds it; a later test's start and end are then an
+atomic store, so a goroutine leaked past a test races no write under `-race`. A goroutine an earlier
+test leaked that uses the transport at that first write races it, and so, where `Dials` puts a copy
+in the variable, does one that reads the variable as the copy goes in or comes out.
 `NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
 ## Systems

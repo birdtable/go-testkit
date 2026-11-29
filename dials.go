@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,10 +20,20 @@ import (
 // fail t. A dial through it to loopback is let through and counted; a dial to any other address is
 // refused before it is made, and fails t at its end, naming the address, whatever the code did with
 // the error. It holds two ways to dial: DialContext, for code that takes a dial function (an
-// http.Transport's DialContext, a client's dial option), and http.DefaultTransport, which it
-// replaces for t's time with a transport that dials through DialContext, with no proxy, so
-// http.DefaultClient and http.Get are held too. t's cleanup puts back the transport it found, so a
-// later test gets it back.
+// http.Transport's DialContext, a client's dial option), and http.DefaultTransport, the transport
+// itself, not the variable: for t's time it dials through DialContext, with no proxy, so
+// http.DefaultClient, http.Get and a client or RoundTripper that took the transport before Dials,
+// at init or in TestMain, are held too. At t's end the transport dials and proxies as it did.
+//
+// To hold the transport, the first Dials that finds it writes its DialContext and Proxy once, each
+// to a function that, while a Dials holds it, dials through that Dials or gives no proxy, and else
+// calls the transport's own; a later Dials and each test's end change only which Dials holds it, an
+// atomic store, so no write races a goroutine that uses the transport after t ended. A goroutine
+// that uses it at that first write, one an earlier test leaked, races the write. Dials closes the
+// transport's idle connections as it takes it and at t's end. Where http.DefaultTransport is not an
+// *http.Transport, or dials TLS through a function of its own, Dials puts a copy of it that dials
+// through DialContext with no proxy in the variable for t's time instead, and puts back the one it
+// found at t's end; those two writes of the variable race a goroutine leaked past t that reads it.
 //
 // A dial is let through when its network is tcp, tcp4, tcp6, udp, udp4 or udp6, its port a number,
 // and its host a loopback address (127.0.0.0/8, ::1) or the name localhost, which it dials as
@@ -34,15 +46,19 @@ import (
 // a transport or client that holds it, which t can no longer report, still fails the run. Outside
 // Main's run it fails t alone. As the transport is the process's, Dials may not be used in a
 // parallel test, or in one whose parent is parallel: it calls t.Setenv, which panics there. A
-// second Dials while one holds the transport fails t.
+// second Dials while one holds the transport fails t. The variable it sets, TESTKIT_DIALS, is
+// Isolated's to read past and Clean's to drop.
 //
 // What it cannot see, each as it is: a raw syscall (syscall.Connect) and cgo's own connect, which go
 // past Go's net package; a child process, whose dials are its own; a dial the code makes with a
-// dialer it builds without DialContext, net.Dial, a net.Dialer of its own or an http.Transport of its
-// own; and a dial through http.DefaultTransport, http.DefaultClient or http.Get after t ended, as an
-// http.Client reads http.DefaultTransport at each request, and t's cleanup put back the one it found,
-// so a goroutine leaked past t dials through that, unheld. NoNetwork refuses all of them at the
-// system, on macOS and Linux, though it counts none.
+// dialer it builds without DialContext: net.Dial, a net.Dialer of its own, or an http.Transport of
+// its own, a clone of http.DefaultTransport among them, and so an http.Client whose Transport is one,
+// http.DefaultClient with a Transport of its own among them; a request on a connection the transport
+// opened before Dials and had in use as Dials took it, which needs no dial; where Dials puts a copy
+// in the variable, a client or RoundTripper that took the transport before Dials; and a dial through
+// http.DefaultTransport, http.DefaultClient or http.Get after t ended, as Dials lets go of the
+// transport at t's end, so a goroutine leaked past t dials through the transport's own dial, unheld.
+// NoNetwork refuses all of them at the system, on macOS and Linux, though it counts none.
 func Dials(t testing.TB) *DialGuard {
 	t.Helper()
 	t.Setenv(dialsVar, "held") // panics in a parallel test, as the transport is the process's
@@ -50,13 +66,10 @@ func Dials(t testing.TB) *DialGuard {
 	if !transportHolder.CompareAndSwap(nil, g) {
 		t.Fatalf("testkit: Dials: another Dials holds http.DefaultTransport already")
 	}
-	was := http.DefaultTransport
-	tr := g.transport(was)
-	http.DefaultTransport = tr
+	end := g.hold(http.DefaultTransport)
 	t.Cleanup(func() {
-		http.DefaultTransport = was
 		transportHolder.Store(nil)
-		tr.CloseIdleConnections()
+		end()
 		g.mu.Lock()
 		g.ended = true
 		refused := slices.Clone(g.refused)
@@ -68,8 +81,81 @@ func Dials(t testing.TB) *DialGuard {
 	return g
 }
 
+// hold holds was, http.DefaultTransport, for g, which transportHolder holds already, and is what
+// lets go of it at the test's end: in place, where it is an *http.Transport with no TLS dial of its
+// own, and else by a copy put in the variable.
+func (g *DialGuard) hold(was http.RoundTripper) (end func()) {
+	if base, ok := was.(*http.Transport); ok && base.DialTLSContext == nil && base.DialTLS == nil { //nolint:staticcheck // a transport's deprecated DialTLS is read, as the transport reads it
+		forward(base)
+		base.CloseIdleConnections() // so no connection made before Dials carries a request it holds
+		return base.CloseIdleConnections
+	}
+	tr := g.transport(was)
+	http.DefaultTransport = tr
+	return func() {
+		http.DefaultTransport = was
+		tr.CloseIdleConnections()
+	}
+}
+
+// forwardMu serializes forward, so two never write one transport's fields at once.
+var forwardMu sync.Mutex //nolint:gochecknoglobals // the transport it guards is the process's
+
+// forward makes base's DialContext and Proxy each a function that asks transportHolder at each
+// call, where they are not one already: a dial goes through the Dials that holds the transport, and
+// else through base's own DialContext, its deprecated Dial, or a net.Dialer of its own, as base
+// would dial; a proxy is none while a Dials holds it, and else base's own. A Proxy that is nil gives
+// no proxy, so it is left as it is.
+func forward(base *http.Transport) {
+	forwardMu.Lock()
+	defer forwardMu.Unlock()
+	if !sameFunc(base.DialContext, heldDial(nil)) {
+		own := base.DialContext
+		if dial := base.Dial; own == nil && dial != nil { //nolint:staticcheck // a transport's deprecated Dial is read, as the transport reads it
+			own = func(_ context.Context, network, address string) (net.Conn, error) { return dial(network, address) }
+		}
+		if own == nil {
+			var d net.Dialer
+			own = d.DialContext
+		}
+		base.DialContext = heldDial(own)
+	}
+	if base.Proxy != nil && !sameFunc(base.Proxy, heldProxy(nil)) {
+		base.Proxy = heldProxy(base.Proxy)
+	}
+}
+
+// heldDial is a DialContext that dials through the Dials that holds the transport, and else
+// through own.
+func heldDial(own func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		if g := transportHolder.Load(); g != nil {
+			return g.DialContext(ctx, network, address)
+		}
+		return own(ctx, network, address)
+	}
+}
+
+// heldProxy is a Proxy that gives no proxy while a Dials holds the transport, and else own's.
+func heldProxy(own func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(r *http.Request) (*url.URL, error) {
+		if transportHolder.Load() != nil {
+			return nil, nil //nolint:nilnil // a nil URL and no error is no proxy, as http.Transport reads a Proxy
+		}
+		return own(r)
+	}
+}
+
+// sameFunc is whether f and kind are made by one function literal, which their code is: so whether
+// a transport's field is a function forward wrote.
+func sameFunc[F any](f, kind F) bool {
+	v := reflect.ValueOf(f)
+	return !v.IsNil() && v.Pointer() == reflect.ValueOf(kind).Pointer()
+}
+
 // dialsVar is the variable Dials sets through t.Setenv, which refuses a parallel test. It is
-// testkit's own, and Clean hands it to no child.
+// testkit's own, and Clean hands it to no child; Isolated reads past it while a Dials holds the
+// transport.
 const dialsVar = "TESTKIT_DIALS"
 
 // transportHolder is the DialGuard that holds http.DefaultTransport, or nil.
