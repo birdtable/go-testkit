@@ -44,6 +44,11 @@ packages:
     job: the API gate of one module, the systems alike, the breaks since its last tag and its marks, as a library's task api runs it
     may: []
     tests-may: [.]
+  - path: cmd/census
+    role: command
+    job: the census of the standard library for the go on PATH, printed as package census reports it
+    may: [census]
+    tests-may: [.]
   - path: internal/cmd/measure
     role: command
     job: the size of testkit's code, each module's non-test Go lines outside internal/ and their total, held to its Ceiling

@@ -46,6 +46,8 @@
 // systems from one host, held to files in the repository. The repository configures it by
 // api/systems.txt, api/breaks/<version>.txt and api/marks.txt, by -dir for a module in a folder
 // of its own, and by -before-head for a gate that runs at its own tag.
+//
+// cmd/census is its other side: what the standard library makes differ by system, for the go on PATH.
 package main
 
 import (

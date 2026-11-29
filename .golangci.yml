@@ -370,7 +370,8 @@ linters:
         text: "cli\\.process\\.1:"
       # This repo: the API gate a library's task api runs starts apidiff, go and git, which are its tools,
       # and its tests start git to plant the repositories it reads; testkit imports no runner.
-      - path: ^cmd/apigate/[^/]+\.go$
+      # cmd/census starts the go on PATH, whose census it prints.
+      - path: ^cmd/(apigate|census)/[^/]+\.go$
         linters: [depguard]
         text: "cli\\.process\\.1:"
       # This repo: each test of these files that cannot run in parallel opens with "// serial: <why>"; it
