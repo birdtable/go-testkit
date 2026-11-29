@@ -29,6 +29,11 @@ packages:
     job: the proof of a reader's size cap at its edge, the cap taken and a byte more refused, for a parser of any format
     may: []
     tests-may: [.]
+  - path: census
+    role: leaf
+    job: every identifier of the standard library that differs by system, read from the files the go tool builds for each first-class port
+    may: []
+    tests-may: [.]
   - path: internal/fakeprogram
     role: leaf
     job: the default stand-in fake.Program builds, a main that calls fake.Main with no steps of its own
