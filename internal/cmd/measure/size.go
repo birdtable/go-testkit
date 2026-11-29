@@ -242,7 +242,17 @@ import (
 // has its closeSocket, closesocket on Windows and close elsewhere, with the package line, the import and
 // a doc in each. Read for removable code: syscall has no Closesocket off Windows, so the close cannot
 // be one call in socket.go.
-const Ceiling = 8033
+//
+// Raised by 203 to 8236, by measure, for Dials, which fails a test whose code swallows a refused
+// dial. dials.go is 192: the package line and imports (16); Dials' doc, of what it holds, lets
+// through and cannot see (25); Dials, holding http.DefaultTransport and giving it back with the
+// test's failure at its end (25); the variable it sets, the holder and the tally Main's run keeps
+// (29); the guard's type, DialContext, Loopback and transport (57); and loopbackOf, the parsed check
+// of network, port and host, localhost dialed as loopback with no lookup (40). testkit.go adds 9:
+// run keeps the tally and fails on it (7), and Main's doc says so (2); doc.go and nonetwork.go a line
+// each, naming it. Read for removable code: an http.Transport takes no guard but a dial function, and
+// only a parsed host keeps a name's lookup off the network.
+const Ceiling = 8236
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
