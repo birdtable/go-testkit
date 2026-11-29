@@ -215,7 +215,7 @@ func listingGivesID(t *testing.T, dir string) bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return flags == 1<<31
+	return flags&fileSupportsObjectIDs != 0 && flags&fileSupportsOpenByFileID != 0 && flags == 1<<31
 }
 
 // logVolume logs the kind and flags of the volume dir is on, and whether its listing gave the id of a
