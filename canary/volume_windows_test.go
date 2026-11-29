@@ -15,13 +15,15 @@ import (
 // is untouched gives no hit and says nothing; one a regular file was moved over since the walk is read
 // as the file there; and one swapped for a link is refused, on each volume that takes a link, of
 // which there is at least one. Each volume's flags say its listing gives no id, so the moved file's
-// row of TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw skips there, and the runner's own
-// volume's flags say its listing gives the id, so on CI that row runs. Each volume's kind and flags,
-// and whether its listing gave the id, are logged. On CI an unset CANARY_VOLUMES fails the test.
+// row of TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw wants it read there, and the runner's
+// own volume's flags say its listing gives the id, so on CI that row wants it refused. Each volume's
+// kind and flags, and whether its listing gave the id, are logged. On CI an unset CANARY_VOLUMES
+// fails the test.
 //
 // What it costs when this fails: Expect fails every expected file on a FAT or exFAT stick or a Dev
 // Drive, with nothing swapped, so it cannot be used there; or a link swapped in there passes; or the
-// row that refuses a file moved over an expected one skips on CI, or fails where no check tells it.
+// row that refuses a file moved over an expected one stops refusing it on CI, or fails where no check
+// tells it.
 func TestExpectOnAVolumeWhoseListingGivesNoFileID(t *testing.T) {
 	t.Parallel()
 	volumes := os.Getenv("CANARY_VOLUMES") //nolint:forbidigo // cli.config.3: the folders CI's Windows job mounts volumes at, which only the host can give, as testkit's OtherAccountVar
@@ -45,7 +47,7 @@ func TestExpectOnAVolumeWhoseListingGivesNoFileID(t *testing.T) {
 		t.Error("no volume took a link, so no row refused one")
 	}
 	if !listingGivesID(t, t.TempDir()) {
-		t.Error("the runner's own volume lists no file id, so the row that refuses a file moved over an expected one skips on CI")
+		t.Error("the runner's own volume lists no file id, so on CI no row refuses a file moved over an expected one")
 	}
 }
 

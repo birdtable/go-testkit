@@ -1,0 +1,1 @@
+canary	TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw	all	An expected file swapped between the walk and the open for a link to another file in the folder holding the value, or for that file moved over it, is not read: an error, no hit and no expectation met; a file expected nowhere is read as found.

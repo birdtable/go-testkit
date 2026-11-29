@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -218,8 +219,8 @@ func listed(t *testing.T, root *os.Root, name string) fs.DirEntry {
 // gives no hit and it meets no expectation. The entry is the one Files' walk lists, through
 // root.FS(): on Linux and macOS it carries the stat taken as it was listed, and on Windows, on NTFS,
 // the file's id. A file expected nowhere is read as it is found. On a Windows volume whose listing
-// gives no id, such as FAT32, exFAT or ReFS, the moved file's row skips, naming why: no check there
-// tells a regular file moved over the name, which is read as the file there, as
+// gives no id, such as FAT32, exFAT or ReFS, no check tells a regular file moved over the name, so the
+// moved file's row says why and wants it read as the file there, as
 // TestExpectOnAVolumeWhoseListingGivesNoFileID shows on each such volume CI mounts.
 //
 // What it costs when this fails: a program that swaps its secrets file for a link while the check runs
@@ -230,8 +231,9 @@ func TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw(t *testing.T) {
 		t.Run(swap, func(t *testing.T) {
 			t.Parallel()
 			rec, s, dir := expectSet(t)
-			if swap == "a file moved over it" && !listingGivesID(t, dir) {
-				t.Skipf("%s is on a volume whose listing gives no file id, so a regular file moved over the expected file is read as the file there, as Expect's doc says", dir)
+			readThere := swap == "a file moved over it" && !listingGivesID(t, dir)
+			if readThere {
+				t.Logf("%s is on a volume whose listing gives no file id, so a regular file moved over the expected file is read as the file there, as Expect's doc says", dir)
 			}
 			tok := s.Get("token")
 			put(t, dir, "secrets.json", "{}")
@@ -255,7 +257,11 @@ func TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw(t *testing.T) {
 				}
 			}
 			hits, seen, err := s.file(root, "secrets.json", saw, []string{"token"})
-			if err == nil || hits != nil || seen != nil {
+			if readThere {
+				if len(hits) != 0 || !slices.Equal(seen, []string{"token"}) || err != nil {
+					t.Errorf("the expected file swapped for %s, where the listing gives no id: %+v, %q, %v; want the token seen there", swap, hits, seen, err)
+				}
+			} else if err == nil || hits != nil || seen != nil {
 				t.Errorf("the expected file swapped for %s: %+v, %q, %v; want no hits, no value seen and an error", swap, hits, seen, err)
 			}
 			if hits, seen, err := s.file(root, "secrets.json", saw, nil); len(hits) != 1 || seen != nil || err != nil {
