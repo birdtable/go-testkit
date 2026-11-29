@@ -213,11 +213,14 @@ func listed(t *testing.T, root *os.Root, name string) fs.DirEntry {
 }
 
 // TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw: an expected file swapped, between the walk's
-// listing and the open, for a link to another file in the folder that holds the value, or for that
-// file itself moved over it, is not read: it is an error, it gives no hit and it meets no
-// expectation. The entry is the one Files' walk lists, through root.FS(): on Linux and macOS it
-// carries the stat taken as it was listed, and on Windows, on NTFS, the file's id. A file expected
-// nowhere is read as it is found.
+// listing and the open, for a link to another file in the folder that holds the value, or, where the
+// listing gives each file's id, for that file itself moved over it, is not read: it is an error, it
+// gives no hit and it meets no expectation. The entry is the one Files' walk lists, through
+// root.FS(): on Linux and macOS it carries the stat taken as it was listed, and on Windows, on NTFS,
+// the file's id. A file expected nowhere is read as it is found. On a Windows volume whose listing
+// gives no id, such as FAT32, exFAT or ReFS, the moved file's row skips, naming why: no check there
+// tells a regular file moved over the name, which is read as the file there, as
+// TestExpectOnAVolumeWhoseListingGivesNoFileID shows on each such volume CI mounts.
 //
 // What it costs when this fails: a program that swaps its secrets file for a link while the check runs
 // meets the expectation with another file's bytes, and the file named is never read.
@@ -227,6 +230,9 @@ func TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw(t *testing.T) {
 		t.Run(swap, func(t *testing.T) {
 			t.Parallel()
 			rec, s, dir := expectSet(t)
+			if swap == "a file moved over it" && !listingGivesID(t, dir) {
+				t.Skipf("%s is on a volume whose listing gives no file id, so a regular file moved over the expected file is read as the file there, as Expect's doc says", dir)
+			}
 			tok := s.Get("token")
 			put(t, dir, "secrets.json", "{}")
 			put(t, dir, "other.json", tok)
