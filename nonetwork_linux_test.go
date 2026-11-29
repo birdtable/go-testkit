@@ -3,13 +3,19 @@
 package testkit
 
 import (
+	"bufio"
+	"context"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // The refusals forceRefusal forces on Linux, beside plain, whose clone flags no clone takes.
@@ -19,6 +25,7 @@ const (
 	refusalUpLink   = "uplink"   // an interface up and not loopback beside the namespace's own
 	refusalNoLink   = "nolink"   // the tests' link to their network namespace cannot be read
 	seamDownTunnel  = "tunnel"   // a tunnel interface that is down, as a host's modules leave one: no refusal
+	seamSignals     = "signals"  // each runGuarded says when it passes the run's signals on: no refusal
 )
 
 // upLink and downTunnel are the interfaces refusalUpLink and seamDownTunnel add to wayOut's.
@@ -47,6 +54,8 @@ func forceRefusal(refusal string) {
 		runNetLink = missingNetLink
 	case seamDownTunnel:
 		extraInterfaces = []net.Interface{{Index: 1000, Name: downTunnel, Flags: 0}}
+	case seamSignals:
+		signalsPassed = func() { fmt.Println("passing: signals") } //nolint:forbidigo // the child's report, read by the test that started it
 	default:
 		guardCloneflags = syscall.CLONE_THREAD // a flag no clone takes alone: the system refuses it, as it does a user namespace it will not make
 	}
@@ -207,5 +216,66 @@ func TestTheContainMarkerNoNetworkReadsIsContainsOwn(t *testing.T) {
 	}
 	if want := "const containVar = " + strconv.Quote(containedVar) + "\n"; !strings.Contains(string(b), want) {
 		t.Errorf("contain/contain.go does not hold %q: NoNetwork's containedVar is not contain's marker", want)
+	}
+}
+
+// Planted failure: a runGuarded whose goroutine that passes the run's signals on still waits on its
+// channel after it returns, as one that ranges over a channel signal.Stop never closes does, leaves it
+// in the first run and in the namespace's root, so NoLeaks after Main ends the run 1 naming it, as a
+// consumer's leak check fails every package under NoNetwork. Risk: none past the guard's own.
+func TestOnLinuxAGuardedRunLeavesNoGoroutineForALeakCheck(t *testing.T) {
+	t.Parallel()
+	code, on, stderr := runGuard(t, nil, modeLeak, guardedAddr(t), plain)
+	if _, ran := on["ran"]; code != 0 || !ran {
+		t.Fatalf("a guarded run with NoLeaks after Main ended %d, ran %v, Main's error %q, want 0 and the run ran\n%s", code, ran, on["main error"], stderr)
+	}
+}
+
+// Planted failure: a runGuarded that ends the goroutine passing the signals on before the tests end,
+// or never starts it, leaves a SIGTERM to the first run with no one to pass it to the tests, which
+// then never end 7 and say so. Risk: none past the guard's own; the SIGTERM goes only once both
+// runGuarded say they pass signals on (seamSignals) and the tests' run says it is ready.
+func TestOnLinuxASignalDuringAGuardedRunReachesTheTests(t *testing.T) {
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), Scale(t, time.Minute, 4, 0))
+	defer cancel()
+	cmd := exec.CommandContext(ctx, self, guardWord, modeSignal, guardedAddr(t), seamSignals) //nolint:gosec // this test binary
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	passing, ready, sent := 0, false, false
+	var lines []string
+	for sc := bufio.NewScanner(out); sc.Scan(); {
+		lines = append(lines, sc.Text())
+		switch sc.Text() {
+		case "passing: signals":
+			passing++
+		case "ready":
+			ready = true
+		}
+		if !sent && passing == 2 && ready {
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			sent = true
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		if _, ok := err.(*exec.ExitError); !ok { //nolint:errorlint // Wait's own error type, never wrapped
+			t.Fatalf("the guarded run could not be waited for: %v", err)
+		}
+	}
+	if code := cmd.ProcessState.ExitCode(); !sent || code != 7 || !slices.Contains(lines, "signal: terminated") {
+		t.Fatalf("a guarded run sent a SIGTERM (%v) ended %d and said %q, want 7 and the tests naming the signal\n%s", sent, code, lines, stderr.String())
 	}
 }

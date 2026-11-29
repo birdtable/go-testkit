@@ -11,8 +11,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -44,6 +46,8 @@ const (
 	modeInner    = "inner"     // NoNetwork, started by an on run with what Rerun would give: no new guard
 	modeRefused  = "refused"   // NoNetwork where the guard cannot be set (forceRefusal)
 	modeAccepted = "unguarded" // NoNetwork(hostOS()) where the guard cannot be set
+	modeLeak     = "leak"      // NoNetwork, whose run says it ran, and NoLeaks after Main in every process of it
+	modeSignal   = "signal"    // modeLeak, whose run waits for a SIGTERM and ends 7 once it has one
 )
 
 // guardChild is this binary as guardWord makes it: Main with the mode's options, whose run reports, and
@@ -52,7 +56,7 @@ const (
 func guardChild(mode, addr, refusal string) int {
 	var opts []Option
 	switch mode {
-	case modeOn, modeInner:
+	case modeOn, modeInner, modeLeak, modeSignal:
 		if refusal != plain {
 			forceRefusal(refusal) // a seam the guard must hold through, as a host gives it
 		}
@@ -64,12 +68,33 @@ func guardChild(mode, addr, refusal string) int {
 		forceRefusal(refusal)
 		opts = append(opts, NoNetwork(hostOS()))
 	}
-	code, err := Main(runner(func() int { return guardReport(mode, addr) }), opts...)
+	run := func() int { return guardReport(mode, addr) }
+	switch mode {
+	case modeLeak:
+		run = func() int { fmt.Println("ran"); return 0 } //nolint:forbidigo // the child's report, read by the test that started it
+	case modeSignal:
+		run = awaitTerm
+	}
+	code, err := Main(runner(run), opts...)
 	if err != nil {
 		fmt.Println("main error:", err) //nolint:forbidigo // the child's report, read by the test that started it
 		return 3
 	}
+	if mode == modeLeak || mode == modeSignal {
+		return NoLeaks(code)
+	}
 	return code
+}
+
+// awaitTerm is modeSignal's run: it says it is ready once a SIGTERM would reach it, and ends 7 with
+// the signal named once one does.
+func awaitTerm() int {
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	fmt.Println("ready")           //nolint:forbidigo // the child's report, read by the test that started it
+	fmt.Println("signal:", <-sigs) //nolint:forbidigo // as above
+	return 7
 }
 
 // guardReport is guardChild's run: one line per result, "ok" where a call succeeded and its error where

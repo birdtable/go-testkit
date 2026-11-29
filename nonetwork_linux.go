@@ -38,12 +38,14 @@ const netLink = "/proc/self/ns/net"
 // only to make the guard fail: guardCloneflags the namespaces the root is made in, loopbackName the
 // interface it brings up, extraInterfaces those wayOut sees beside the system's, which can only add
 // one and so never hide one of the system's, and runNetLink the link the tests read to learn where they
-// run, which a test names a link of no namespace by.
+// run, which a test names a link of no namespace by. signalsPassed, which a test sets to say when
+// runGuarded passes the run's signals on, so that it sends one only then, makes no guard fail or pass.
 var (
 	extraInterfaces []net.Interface                                                //nolint:gochecknoglobals // a test adds an interface the namespace does not hold
 	guardCloneflags uintptr         = syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET //nolint:gochecknoglobals // a refusal's test writes flags the system refuses
 	loopbackName                    = "lo"                                         //nolint:gochecknoglobals // a refusal's test writes an interface there is none of
 	runNetLink                      = netLink                                      //nolint:gochecknoglobals // a refusal's test writes a link of no namespace
+	signalsPassed   func()                                                         //nolint:gochecknoglobals // a test of the passing on says when it began
 )
 
 // guardedFrom is the network namespace this run started in, set in a run that is the tests of the guard
@@ -217,14 +219,25 @@ func runGuarded(cmd *exec.Cmd, r, w *os.File, uid int) (code int, why string, er
 		_, _ = fmt.Fprintln(w, guardReady) //nolint:errcheck // the parent reads it or has ended
 		_ = w.Close()                      //nolint:errcheck // the line is written
 	}
-	sigs := make(chan os.Signal, 4)
+	sigs, done, ended := make(chan os.Signal, 4), make(chan struct{}), make(chan struct{})
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	defer signal.Stop(sigs)
+	// signal.Stop ends the delivery, not a receive, so done ends the goroutine that passes the signals
+	// on, and it is waited for: nothing of it is left for a leak check after Main.
+	defer func() { signal.Stop(sigs); close(done); <-ended }()
 	go func() {
-		for s := range sigs {
-			_ = cmd.Process.Signal(s) //nolint:errcheck // a signal to a child that has ended
+		defer close(ended)
+		for {
+			select {
+			case s := <-sigs:
+				_ = cmd.Process.Signal(s) //nolint:errcheck // a signal to a child that has ended
+			case <-done:
+				return
+			}
 		}
 	}()
+	if signalsPassed != nil {
+		signalsPassed()
+	}
 	if err := cmd.Wait(); err != nil {
 		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			return 1, "", fmt.Errorf("the tests ran with the network guarded, and waiting for them failed: %w", err)
