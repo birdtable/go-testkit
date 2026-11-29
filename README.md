@@ -194,11 +194,17 @@ Dials holds the transport `http.DefaultTransport` points to, in place, for the t
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
 proxies through its own functions again. Before it writes a field, the run's first `Dials` closes
-the transport's idle connections, so the transport chooses its protocols, HTTP/2 or not, as it would
-at that moment, unless it chose them before; it chooses once, and speaks those in the test and after
-it (`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). A change made after that, in place,
-to the transport's TLS config, dial functions or protocol settings isn't seen in that choice: set
-those before the run's first `Dials`, or build a transport of your own and give it `d.DialContext`.
+the transport's idle connections, and that settles the transport's protocol choice, HTTP/2 or
+HTTP/1.1, then, unless a request settled it before
+(`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). The choice is made once, from what
+the transport and the process hold at that moment: the transport's TLS config, dial functions and
+protocol settings, and the process's `GODEBUG`, `http2client` and the like. A change made after
+that, which would have changed the choice, has no effect on it, in that test or any later one, so
+the transport may speak HTTP/1.1 where it would have spoken HTTP/2, or the reverse, and
+`t.Setenv("GODEBUG", ...)` after the run's first `Dials` isn't seen. The common case: on the stock
+`http.DefaultTransport`, a TLS config put in whole after the run's first `Dials`
+(`tr.TLSClientConfig = &tls.Config{...}`) leaves the run on HTTP/1.1. Set it before the run's first
+`Dials`, or give the test a client of its own (`httptest.Server.Client()`).
 Where `http.DefaultTransport` is not an `*http.Transport`,
 or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
 variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
@@ -221,7 +227,9 @@ What it cannot see: a raw syscall (`syscall.Connect`) or cgo's own connect, whic
 package; a child process, whose dials are its own; a dial the code makes with a dialer it builds
 without `DialContext`: `net.Dial`, a `net.Dialer` of its own, or an `http.Transport` of its own, a
 clone of `http.DefaultTransport` among them, and so an `http.Client` whose `Transport` is one,
-`http.DefaultClient` with a `Transport` of its own among them; a protocol registered on the
+`http.DefaultClient` with a `Transport` of its own among them; a `DialContext` or `DialTLSContext`
+the code writes to the held transport after `Dials`, which takes those dials past `Dials`, neither
+counted nor refused; a protocol registered on the
 transport with `RegisterProtocol`, HTTP/3 or x/net/http2 among them, whose round tripper dials by
 itself, as no registration can be seen; a request on a connection the transport opened before the
 test and had in use as `Dials` took it, which needs no dial; where
