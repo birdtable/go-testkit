@@ -274,7 +274,15 @@ import (
 // contain_windows.go 8, its wait's done channel, select, wait and comment. Read for removable code:
 // the root requires nothing and contain requires the root at v0.5.0, so they share no helper without
 // a new exported name.
-const Ceiling = 8359
+//
+// Raised by 1029 to 9388, by measure, for census, moved here whole from a consumer whose own total
+// falls by the same once it drops its copy: the census of what std makes differ by system, beside
+// cmd/apigate, which holds a module's own API to the same aim. census.go 281, the ports, the
+// listings, Take and the TSV; decls.go 678, the parse of each file and the reach, unchanged; settle.go
+// 70, Split, Settled and Reaches, the part of the consumer's checks that reads what the census read,
+// so its decisions can live outside the package. Read for removable code: FirstClass, Packages and
+// Of, exported there, are unexported here, and nothing of the consumer's decisions file came along.
+const Ceiling = 9388
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
