@@ -302,7 +302,17 @@ import (
 // that dials TLS holds; census.go 1, ListEnv's doc naming GOENV=off and what it keeps out; and
 // cmd/census's main.go 1, its doc pointing at ListEnv. Read for removable code: no code line is
 // added, and GOENV=off joins ListEnv's existing line.
-const Ceiling = 9545
+//
+// Raised by 2 to 9547, by measure, for doc alone: dials.go 2, Dials' doc saying that the copy of a
+// transport that dials TLS holds its fields but not its protocol choice, which it makes at its first
+// request in the test, so GODEBUG or a field set after Dials can fail its requests. Read for
+// removable code: no code line is added, and the doc's sentences on the copy are said once.
+//
+// Raised by 2 to 9549, by measure, for doc alone: dials.go 2, Dials' doc saying that GODEBUG and the
+// fields set before the run's first Dials hold on a transport that has made no request, and that one
+// which chose HTTP/2 by a request of its own fails under Dials even so. Read for removable code: no
+// code line is added.
+const Ceiling = 9549
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

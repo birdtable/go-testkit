@@ -216,12 +216,21 @@ runs. What still differs:
    it would speak HTTP/1.1 (`TestAFreshTransportChoosesAtTheRunsFirstDials`). Put the TLS config on it
    before the run's first `Dials`.
 2. A transport that dials TLS through a function of its own, `DialTLSContext` or `DialTLS`, is
-   copied at each `Dials` (below), so its protocols for the test are settled at that `Dials`: the
-   copy holds the TLS config, `ForceAttemptHTTP2` and `Protocols` the transport held then, and a
-   change after it doesn't reach the copy. `Clone`, which makes the copy, has the transport itself
-   choose too, at the run's first `Dials`: put back at a test's end, it speaks as it chose then,
-   and a change set on it after reaches only a later `Dials`' copy. Set them before the run's first
-   `Dials`.
+   copied at each `Dials` (below). `Clone`, which makes the copy, has the transport itself choose
+   at the run's first `Dials`: put back at a test's end, it speaks as it chose then, and a change
+   set on it after reaches only a later `Dials`' copy. The copy holds the fields the transport held
+   at that `Dials`, its TLS config, `ForceAttemptHTTP2` and `Protocols` among them, and a change
+   to the transport after it doesn't reach the copy. But the copy doesn't hold the choice: it
+   chooses for itself at its first request in the test, from those fields and the `GODEBUG` of
+   that moment. Where the transport chose HTTP/2, the choice wrote "h2" into its TLS config, which
+   the copy carries, so `t.Setenv("GODEBUG", "http2client=0")` after `Dials`, or `ForceAttemptHTTP2`
+   set false on the copy through the variable, fails the copy's requests to an HTTP/2 server
+   ("malformed HTTP response", or EOF) where with no `Dials` the transport would speak HTTP/1.1
+   (`TestACopiedTransportChoosesAtItsFirstRequestInTheTest`). Set `GODEBUG` and the fields before
+   the transport's first request and the run's first `Dials`: that holds. A transport that already
+   chose HTTP/2 by a request of its own, then has `GODEBUG` or a field like these set, fails under
+   `Dials` even when that comes before the run's first `Dials`, where with no `Dials` it keeps
+   HTTP/2.
 3. A transport on which each of the fields 1 names that was set is set back to its zero value after
    the run's first `Dials`, before its first request, chooses HTTP/1.1, where with no `Dials` it
    would choose HTTP/2, as the guard's `DialContext` stays.

@@ -696,6 +696,105 @@ func TestAStockTransportChoosesAtItsFirstRequestUnderDialsAsWithNone(t *testing.
 	}
 }
 
+// TestACopiedTransportChoosesAtItsFirstRequestInTheTest: a transport that dials TLS through a
+// function of its own, with the stock ForceAttemptHTTP2 and a TLS config that trusts a loopback
+// HTTP/2 server, which has made no request when the run's first Dials takes it, is copied by Dials,
+// and the copy has not chosen its protocols at that Dials: it chooses at its first request in the
+// test, from the fields it holds and the GODEBUG of that moment. With nothing set after Dials it
+// speaks HTTP/2, as the transport does with no Dials. With GODEBUG http2client=0 set after Dials, or
+// ForceAttemptHTTP2 written false through the variable, the copy's request fails, through one dial
+// of the guard, where with no Dials the transport speaks HTTP/1.1: Clone had the transport choose
+// HTTP/2 at Dials, which wrote h2 into its TLS config, and the copy carries that config but not the
+// choice. GODEBUG set before the run's first Dials, on the transport with no request made, gives
+// HTTP/1.1 with Dials and without. But where the transport chose HTTP/2 by a request of its own
+// before it, GODEBUG or ForceAttemptHTTP2 false set before Dials fails the copy's request too, as h2
+// is in the config the copy carries, where with no Dials the transport keeps HTTP/2. The planted
+// reds: Dials closing the copy's idle connections as it makes it, so the copy chooses at Dials and
+// says so, failing every row; and Dials dropping the copy's NextProtos, so the copy speaks HTTP/1.1
+// under each change, failing the four rows that fail.
+//
+// What it costs when this fails: Dials' doc says when the copy chooses, and a test that sets
+// GODEBUG after Dials on such a transport meets what the doc says, a failed request, not another
+// protocol.
+func TestACopiedTransportChoosesAtItsFirstRequestInTheTest(t *testing.T) { //nolint:paralleltest // serial: it sets http.DefaultTransport, and Dials holds it.
+	s, roots := h2Server(t)
+	for _, row := range []struct { //nolint:paralleltest // serial: each row sets http.DefaultTransport.
+		name, none, held string
+		before           func(*testing.T, *http.Transport) // before Dials, on the transport made, or nil
+		after            func(*testing.T, *http.Transport) // after Dials, on the transport in the variable
+	}{
+		{"nothing set after", "chose false HTTP/2.0 dials 0", "chose false HTTP/2.0 dials 1", nil, func(*testing.T, *http.Transport) {}},
+		{"GODEBUG set after", "chose false HTTP/1.1 dials 0", "chose false fails dials 1", nil, func(t *testing.T, _ *http.Transport) {
+			t.Helper()
+			t.Setenv("GODEBUG", "http2client=0")
+		}},
+		{"ForceAttemptHTTP2 false written after", "chose false HTTP/1.1 dials 0", "chose false fails dials 1", nil, func(_ *testing.T, in *http.Transport) {
+			in.ForceAttemptHTTP2 = false
+		}},
+		{"GODEBUG set before, with no request", "chose false HTTP/1.1 dials 0", "chose false HTTP/1.1 dials 1", func(t *testing.T, _ *http.Transport) {
+			t.Helper()
+			t.Setenv("GODEBUG", "http2client=0")
+		}, func(*testing.T, *http.Transport) {}},
+		{"GODEBUG set before, after a request", "chose true HTTP/2.0 dials 0", "chose false fails dials 1", func(t *testing.T, tr *http.Transport) {
+			t.Helper()
+			choseByRequest(t, tr, s.URL)
+			t.Setenv("GODEBUG", "http2client=0")
+		}, func(*testing.T, *http.Transport) {}},
+		{"ForceAttemptHTTP2 false set before, after a request", "chose true HTTP/2.0 dials 0", "chose false fails dials 1", func(t *testing.T, tr *http.Transport) {
+			t.Helper()
+			choseByRequest(t, tr, s.URL)
+			tr.ForceAttemptHTTP2 = false
+		}, func(*testing.T, *http.Transport) {}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			got := map[bool]string{}
+			for _, held := range []bool{false, true} {
+				t.Run(fmt.Sprint("held ", held), func(t *testing.T) {
+					cfg := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+					tr := &http.Transport{ForceAttemptHTTP2: true, TLSClientConfig: cfg, DialTLSContext: (&tls.Dialer{Config: cfg}).DialContext}
+					inDefault(t, tr)
+					var said string
+					failed := guarded(t, func(g *guardTB) {
+						if row.before != nil {
+							row.before(t, tr)
+						}
+						dials := func() int { return 0 }
+						if held {
+							dials = Dials(g).Loopback
+						}
+						in, ok := http.DefaultTransport.(*http.Transport)
+						if !ok {
+							t.Fatalf("http.DefaultTransport is %T; want an *http.Transport", http.DefaultTransport)
+						}
+						chose := chose(in)
+						row.after(t, in)
+						proto := protoOf(t, s.URL)
+						if !strings.HasPrefix(proto, "HTTP/") {
+							t.Logf("the request failed: %s", proto)
+							proto = "fails"
+						}
+						said = fmt.Sprintf("chose %v %s dials %d", chose, proto, dials())
+					})
+					got[held] = strings.Join(append(failed, said), " ")
+				})
+			}
+			if got[false] != row.none || got[true] != row.held {
+				t.Errorf("with no Dials it went %q, and under Dials %q; want %q, then %q", got[false], got[true], row.none, row.held)
+			}
+		})
+	}
+}
+
+// choseByRequest has tr choose its protocols through a request of its own to url, which speaks
+// HTTP/2, then closes its idle connections, so the next request dials again.
+func choseByRequest(t *testing.T, tr *http.Transport, url string) {
+	t.Helper()
+	if proto := protoOf(t, url); proto != "HTTP/2.0" {
+		t.Fatalf("the transport's own request before Dials gave %q; want HTTP/2.0", proto)
+	}
+	tr.CloseIdleConnections()
+}
+
 // TestAFreshTransportChoosesAtTheRunsFirstDials: a fresh transport with timeouts alone in
 // http.DefaultTransport, which has made no request when the run's first Dials takes it, chooses its
 // protocols then, before the write that would turn HTTP/2 off, so it speaks HTTP/2 to a loopback

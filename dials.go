@@ -35,11 +35,15 @@ import (
 // so too, on a Go whose net/http names that once otherwise, for every transport. Where it dials TLS through a
 // function of its own (DialTLSContext or DialTLS), or http.DefaultTransport is not an *http.Transport, Dials puts a
 // guarded copy in the variable for t's time, then the one it found, two writes that race a goroutine leaked past t
-// reading it; the copy holds what the transport held at that Dials, and Clone, making it, has a transport that dials
-// TLS choose at the run's first Dials too. A TLS config, GODEBUG or RegisterProtocol("https", ...) after that is not
-// chosen for, and the transport may speak HTTP/2 where it would have spoken HTTP/1.1, or the reverse; and where each
-// of the six fields that was set is set back to its zero value after the write and before the first request, the
-// DialContext written turns HTTP/2 off.
+// reading it. Clone, making it, has a transport that dials TLS choose at the run's first Dials. The copy holds the
+// fields the transport held at that Dials, the "h2" a choice of HTTP/2 wrote in its TLS config among them, not the
+// choice: it chooses at its first request in t, from those and the GODEBUG of then, so GODEBUG or a field set after
+// Dials can fail its requests (http2client=0, to an HTTP/2 server). Set before the run's first Dials, they hold on a
+// transport that has made no request; one that chose HTTP/2 by a request of its own before it fails under Dials even
+// so, where with no Dials it keeps HTTP/2. On a transport that chose at Dials, a TLS config, GODEBUG or
+// RegisterProtocol("https", ...) after is not chosen for, and it may speak HTTP/2 where it would have spoken
+// HTTP/1.1, or the reverse; and where each of the six fields that was set is zero again after the write, before the
+// first request, the DialContext written turns HTTP/2 off.
 //
 // A dial is let through when its network is tcp, tcp4, tcp6, udp, udp4 or udp6, its port a number, and its host a
 // loopback address (127.0.0.0/8, ::1) or the name localhost, dialed as 127.0.0.1, then ::1, as the network
