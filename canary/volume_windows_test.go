@@ -14,11 +14,16 @@ import (
 // listing carries no file id, FAT32, exFAT and ReFS, named in CANARY_VOLUMES, an expected file that
 // is untouched gives no hit and says nothing; one a regular file was moved over since the walk is read
 // as the file there; and one swapped for a link is refused, on each volume that takes a link, of
-// which there is at least one. Each volume's kind and flags, and whether its listing gave the id, are
-// logged. On CI an unset CANARY_VOLUMES fails the test.
+// which there is at least one. Each volume's flags say its listing gives no id, so the moved file's
+// row of TestFilesReadsNoExpectedFileThatIsNotTheOneTheWalkSaw wants it read there, and the runner's
+// own volume's flags say its listing gives the id, so on CI that row wants it refused. Each volume's
+// kind and flags, and whether its listing gave the id, are logged. On CI an unset CANARY_VOLUMES
+// fails the test.
 //
 // What it costs when this fails: Expect fails every expected file on a FAT or exFAT stick or a Dev
-// Drive, with nothing swapped, so it cannot be used there; or a link swapped in there passes.
+// Drive, with nothing swapped, so it cannot be used there; or a link swapped in there passes; or the
+// row that refuses a file moved over an expected one stops refusing it on CI, or fails where no check
+// tells it.
 func TestExpectOnAVolumeWhoseListingGivesNoFileID(t *testing.T) {
 	t.Parallel()
 	volumes := os.Getenv("CANARY_VOLUMES") //nolint:forbidigo // cli.config.3: the folders CI's Windows job mounts volumes at, which only the host can give, as testkit's OtherAccountVar
@@ -31,12 +36,18 @@ func TestExpectOnAVolumeWhoseListingGivesNoFileID(t *testing.T) {
 	linked := 0
 	for vol := range strings.SplitSeq(volumes, ";") {
 		logVolume(t, onVolume(t, vol))
+		if listingGivesID(t, onVolume(t, vol)) {
+			t.Errorf("%s: its flags say its listing gives each file's id, so a file moved over an expected one there is refused, and no row here shows a listing with none", vol)
+		}
 		if noIDRows(t, vol, func(t *testing.T) string { t.Helper(); return onVolume(t, vol) }) {
 			linked++
 		}
 	}
 	if linked == 0 {
 		t.Error("no volume took a link, so no row refused one")
+	}
+	if !listingGivesID(t, t.TempDir()) {
+		t.Error("the runner's own volume lists no file id, so on CI no row refuses a file moved over an expected one")
 	}
 }
 
@@ -55,13 +66,16 @@ func TestFilesTellsTheFileAtTheNameWhereTheVolumeKeepsNoObjectIDs(t *testing.T) 
 	}
 }
 
-// TestFilesRefusesByItsKindAFileWhoseVolumeGivesNoID: where the open gives the file index 0, through the
-// test seam, an expected file is refused naming the volume's kind, whether it is untouched, a regular
-// file was moved over it or a link swapped in, and never as a swap: no check tells it.
+// TestFilesRefusesByItsKindAFileWhoseVolumeGivesNoID: where the open gives the file index 0 or all
+// ones, each of which Windows gives a file it cannot number, through the test seam, an expected file
+// is refused naming the volume's kind, whether it is untouched, a regular file was moved over it or a
+// link swapped in, and never as a swap: no check tells it. Each value is refused on both sides of the
+// check: on the runner's own volume, where on CI the listing gives the id, and on that volume called
+// FAT32 through the volume seam, where the file at the name would decide.
 //
-// What it costs when this fails: on a volume that gives every file index 0, os.SameFile calls any two
-// files one, so a link swapped in passes; or an untouched file fails as a swap.
-func TestFilesRefusesByItsKindAFileWhoseVolumeGivesNoID(t *testing.T) { //nolint:paralleltest // serial: it sets the package's index seam, which every Files on Windows reads
+// What it costs when this fails: on a volume that gives every file index 0, or all ones, os.SameFile
+// calls any two files one, so a link swapped in passes; or an untouched file fails as a swap.
+func TestFilesRefusesByItsKindAFileWhoseVolumeGivesNoID(t *testing.T) { //nolint:paralleltest // serial: it sets the package's index and volume seams, which every Files on Windows reads
 	dir := t.TempDir()
 	put(t, dir, "kind.json", "{}")
 	f, err := os.Open(filepath.Join(dir, "kind.json"))
@@ -75,18 +89,26 @@ func TestFilesRefusesByItsKindAFileWhoseVolumeGivesNoID(t *testing.T) { //nolint
 	if err != nil {
 		t.Fatal(err)
 	}
-	indexSeam = func(*os.File) (uint64, error) { return 0, nil }
-	t.Cleanup(func() { indexSeam = nil })
-	for _, swap := range []string{"nothing", "a file moved over it", "a link"} {
-		rec, s, dir := expectSet(t)
-		root, saw := swapped(t, s, dir, swap)
-		hits, seen, err := s.file(root, "secrets.json", saw, []string{"token"})
-		if err == nil || hits != nil || seen != nil {
-			t.Errorf("the expected file, %s swapped in: %+v, %q, %v; want no hits, no value seen and an error", swap, hits, seen, err)
-		} else if want := "its volume, " + kind + ", gives the file no id"; !strings.Contains(err.Error(), want) || errors.Is(err, errNotWalked) {
-			t.Errorf("the expected file, %s swapped in: %v; want %q, and no swap", swap, err, want)
+	t.Cleanup(func() { indexSeam, volumeSeam = nil, nil })
+	for _, index := range []uint64{0, ^uint64(0)} {
+		indexSeam = func(*os.File) (uint64, error) { return index, nil }
+		for _, side := range []string{kind, "FAT32"} {
+			volumeSeam = nil
+			if side == "FAT32" {
+				volumeSeam = func(*os.File) (string, uint32, error) { return "FAT32", 0, nil }
+			}
+			for _, swap := range []string{"nothing", "a file moved over it", "a link"} {
+				rec, s, dir := expectSet(t)
+				root, saw := swapped(t, s, dir, swap)
+				hits, seen, err := s.file(root, "secrets.json", saw, []string{"token"})
+				if err == nil || hits != nil || seen != nil {
+					t.Errorf("index %#x on %s, %s swapped in: %+v, %q, %v; want no hits, no value seen and an error", index, side, swap, hits, seen, err)
+				} else if want := "its volume, " + side + ", gives the file no id"; !strings.Contains(err.Error(), want) || errors.Is(err, errNotWalked) {
+					t.Errorf("index %#x on %s, %s swapped in: %v; want %q, and no swap", index, side, swap, err, want)
+				}
+				holdsNoRun(t, s, rec.said())
+			}
 		}
-		holdsNoRun(t, s, rec.said())
 	}
 }
 
@@ -173,6 +195,27 @@ func swapped(t *testing.T, s *Set, dir, swap string) (*os.Root, fs.DirEntry) {
 		}
 	}
 	return root, saw
+}
+
+// fileSupportsOpenByFileID is the volume flag FILE_SUPPORTS_OPEN_BY_FILE_ID. os lists a folder with
+// each file's id only on a volume that has it and keeps object ids.
+const fileSupportsOpenByFileID = 0x01000000
+
+// listingGivesID is whether os lists dir with each file's id, as it does on a volume that keeps object
+// ids and opens a file by its id: elsewhere a regular file moved over an expected one is read as the
+// file there.
+func listingGivesID(t *testing.T, dir string) bool {
+	t.Helper()
+	f, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	_, flags, err := volume(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return flags&fileSupportsObjectIDs != 0 && flags&fileSupportsOpenByFileID != 0
 }
 
 // logVolume logs the kind and flags of the volume dir is on, and whether its listing gave the id of a

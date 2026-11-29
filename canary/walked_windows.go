@@ -22,19 +22,19 @@ var (
 )
 
 // walked is nil when f, open as rel beneath root with info its stat, is the file the walk saw as d.
-// Where the listing carries each file's id, or a volume keeps object ids and os reads the id by the
-// name, os.SameFile of d.Info() tells it, and a file it does not tell is refused. Where the listing
-// carries none, on a volume that keeps no object ids, it is the file at rel when the check runs, read
-// with no link followed: a link swapped in is refused, and a regular file moved over the name since
-// the walk is read as the file there. An open that gives the file no id is refused by the volume's
-// kind, as os.SameFile would call any two such files one. f is on the volume of the folder that lists
-// it, so its flags are that folder's.
+// Where the listing carries each file's id, as on NTFS, os.SameFile of d.Info() tells it, and a file
+// it does not tell is refused. Where it carries none, it is the file at rel when the check runs, read
+// with no link followed: by os.SameFile, which then reads the id at the name, on a volume that keeps
+// object ids, and by sameAtName on one that keeps none. There a link swapped in is refused, and a
+// regular file moved over the name since the walk is read as the file there. An open whose index is
+// 0 or all ones, no id, is refused by the volume's kind, as os.SameFile calls any two such files one.
+// f is on the volume of the folder that lists it, so its flags are that folder's.
 func walked(root *os.Root, rel string, d fs.DirEntry, f *os.File, info fs.FileInfo) error {
 	index, err := fileIndex(f)
 	if err != nil {
 		return err
 	}
-	if index == 0 {
+	if index == 0 || index == ^uint64(0) {
 		kind, _, err := volume(f)
 		if err != nil {
 			return fmt.Errorf("its volume gives the file no id, and no kind: %w", err)
@@ -71,7 +71,7 @@ func sameAtName(root *os.Root, rel string, info fs.FileInfo) error {
 	return nil
 }
 
-// fileIndex is the index in its volume of the file f is open on, 0 where the volume gives none.
+// fileIndex is the index in its volume of the file f is open on, 0 or all ones where it gives none.
 func fileIndex(f *os.File) (uint64, error) {
 	if indexSeam != nil && testing.Testing() {
 		return indexSeam(f)
