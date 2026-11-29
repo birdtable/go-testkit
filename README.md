@@ -195,22 +195,35 @@ any other address is refused before it is made, and the test fails at its end na
 Dials holds the transport `http.DefaultTransport` points to, in place, for the test's time, with no
 proxy, so `http.DefaultClient`, `http.Get` and a client or RoundTripper that took the transport
 before the test, at init or in `TestMain`, are held too; at the test's end the transport dials and
-proxies through its own functions again. The transport's protocol choice, HTTP/2 or HTTP/1.1, is
-settled by the transport's first request, `Clone`, or `CloseIdleConnections`, whichever comes
-first, or else by the run's first `Dials`, which closes the transport's idle connections before it
-writes a field (`TestAFreshTransportSpeaksHTTP2AsItWouldUnderAndAfterDials`). A package that builds
-its client at init from `http.DefaultTransport.Clone()` settles it then, before any test runs. The
-choice is made once, from what the transport and the process hold at that moment: the transport's
-TLS config, dial functions and protocol settings, and the process's `GODEBUG`, `http2client` and
-the like. A change made after that, which would have changed the choice, has no effect on it, in
-that test or any later one, so the transport may speak HTTP/1.1 where it would have spoken HTTP/2,
-or the reverse, and `t.Setenv("GODEBUG", ...)` after the choice isn't seen. The common case: on the
-stock `http.DefaultTransport`, a TLS config put in whole after the choice
-(`tr.TLSClientConfig = &tls.Config{...}`) leaves the run on HTTP/1.1. The remedy that keeps the
-guard is to put the TLS config on the transport before the choice is settled, which, where nothing
-settled it earlier, is before the run's first `Dials`; every dial through the transport is then
-still held. A test may instead use a client of its own (`httptest.Server.Client()`), but `Dials`
-doesn't see that client: nothing it dials is counted or refused.
+proxies through its own functions again. The transport chooses its protocols, HTTP/2 or HTTP/1.1,
+once, at its first request, `Clone` or `CloseIdleConnections`, from what it and the process hold
+then: its TLS config, dial functions and protocol settings, and the process's `GODEBUG`,
+`http2client` and the like. `Dials` leaves that choice to the transport, and closes its idle
+connections only once it has chosen, so a connection pooled before the test is dialed again through
+the guard (`TestAConnectionPooledBeforeDialsIsDialedAgainThroughTheGuard`). On the stock
+`http.DefaultTransport`, a TLS config put in whole after `Dials`, `t.Setenv("GODEBUG", ...)` or
+`RegisterProtocol("https", ...)` goes as it would with no `Dials`, in that test and later ones
+(`TestAStockTransportChoosesAtItsFirstRequestUnderDialsAsWithNone`). A package that builds its
+client at init from `http.DefaultTransport.Clone()` has the transport choose then, before any test
+runs. What still differs:
+
+1. A transport with none of `ForceAttemptHTTP2`, `Protocols`, `TLSNextProto`, `TLSClientConfig`,
+   `DialContext` and `Dial` set, `&http.Transport{}` with timeouts alone, would read the guard's
+   `DialContext` as a dial of its own and choose HTTP/1.1, so the run's first `Dials` closes its idle
+   connections, and so has it choose, before the write. A TLS config or `GODEBUG` set after that isn't
+   chosen for: such a transport given a TLS config after `Dials` speaks HTTP/2, where with no `Dials`
+   it would speak HTTP/1.1 (`TestAFreshTransportChoosesAtTheRunsFirstDials`). Put the TLS config on it
+   before the run's first `Dials`.
+2. A transport on which each of those fields that was set is set back to its zero value after the
+   run's first `Dials`, before its first request, chooses HTTP/1.1, where with no `Dials` it would
+   choose HTTP/2, as the guard's `DialContext` stays.
+3. On a Go whose `net/http` names the transport's once otherwise, `Dials` does for every transport
+   what it does in 1, so the stock transport chooses at the run's first `Dials` too, and a TLS config
+   put in whole after it leaves the run on HTTP/1.1. `TestDialsFindsTheTransportsOnce` fails on that
+   Go.
+
+A test may instead use a client of its own (`httptest.Server.Client()`), but `Dials` doesn't see
+that client: nothing it dials is counted or refused.
 Where `http.DefaultTransport` is not an `*http.Transport`,
 or dials TLS through a function of its own, Dials puts a copy that dials through the guard in the
 variable for the test's time instead, and puts back the one it found. `Dials` and `Isolated` work
@@ -254,7 +267,7 @@ it, and so, where `Dials` puts a copy in the variable, does one that reads the v
 goes in or comes out.
 A connection the transport opened before `Dials` held it and still had in use then, or one that a
 goroutine started before the test opened in the moment the run's first `Dials` took the transport,
-after it closed the idle connections and before its write, can go back to the transport's pool, and
+before its write, can go back to the transport's pool, and
 a later request in the test rides it with no dial, so `Dials` neither counts nor refuses it.
 `NoNetwork` refuses all of these at the system on macOS and Linux, but counts none of them.
 
