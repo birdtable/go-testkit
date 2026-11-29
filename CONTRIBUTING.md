@@ -43,5 +43,7 @@ The root module imports the standard library only, and `task graph` holds it the
 - Keep commits small, with a subject line that says what the commit does. A fix to a pushed commit
   is a new commit.
 - `task pre-push` passes before you push.
+- `task hooks` makes git run the hooks in `hooks/` as the checked-out tree has them, so check out
+  someone else's pull request only in a clone where `task hooks` hasn't run, or read it on GitHub.
 
 By contributing, you agree that your contribution is licensed under [Apache-2.0](LICENSE).

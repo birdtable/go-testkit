@@ -64,6 +64,11 @@ packages:
     job: each package of the module held to its row of this table, in a test no package imports
     may: []
     tests-may: [.]
+  - path: internal/hookfiles
+    role: leaf
+    job: the hooks folder held to pre-push alone, a regular file, in a test no package imports
+    may: []
+    tests-may: [.]
   - path: internal/example/quickstart
     role: example
     job: the README's quick start, a TestMain that calls Main and one test, compiled and run as written
