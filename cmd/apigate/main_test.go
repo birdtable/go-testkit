@@ -112,11 +112,12 @@ func (r *repo) commit(tags ...string) {
 }
 
 // gate runs the gate with -dir naming folder below the top, slash-separated, or the top for "", and args,
-// and gives its exit code and lines.
-func (r *repo) gate(folder string, args ...string) (int, string) {
+// in the test's environment with env set over it, and gives its exit code and lines.
+func (r *repo) gate(env []string, folder string, args ...string) (int, string) {
 	r.t.Helper()
 	var out, errOut bytes.Buffer
-	code := run(r.t.Context(), append([]string{"-dir", filepath.Join(r.dir, filepath.FromSlash(folder))}, args...), &out, &errOut)
+	environ := append(os.Environ(), env...) //nolint:forbidigo // cli.config.3: the environment testkit.Main gave the test, which the gate's go and git need
+	code := run(r.t.Context(), append([]string{"-dir", filepath.Join(r.dir, filepath.FromSlash(folder))}, args...), environ, &out, &errOut)
 	return code, out.String() + errOut.String()
 }
 
@@ -138,10 +139,11 @@ func subModule(r *repo, more string) {
 type gateRow struct {
 	name   string
 	tree   func(r *repo)
-	folder string   // the module's folder below the top, or "" for the top
-	args   []string // the gate's arguments but -dir
-	code   int      // the exit code
-	lines  []string // lines the gate's output holds, each whole
+	folder string                 // the module's folder below the top, or "" for the top
+	args   []string               // the gate's arguments but -dir
+	env    func(r *repo) []string // the variables set over the test's environment, or nil for none
+	code   int                    // the exit code
+	lines  []string               // lines the gate's output holds, each whole
 }
 
 // check runs each row in parallel and fails each whose code or lines are not the row's.
@@ -152,7 +154,11 @@ func check(t *testing.T, rows []gateRow) {
 			t.Parallel()
 			r := plant(t)
 			row.tree(r)
-			code, out := r.gate(row.folder, row.args...)
+			var env []string
+			if row.env != nil {
+				env = row.env(r)
+			}
+			code, out := r.gate(env, row.folder, row.args...)
 			have := strings.Split(out, "\n")
 			for _, want := range row.lines {
 				if !slices.Contains(have, want) {
@@ -415,6 +421,53 @@ func TestTheGateIsGreenOnATreeItsFilesDescribe(t *testing.T) {
 				"api: the three systems' surfaces differ only as api/systems.txt says",
 				"api: the breaks since sub/v0.1.0 are the 1 lines of api/breaks/v0.1.0.txt",
 			},
+		},
+	})
+}
+
+// inSub is a module in the folder sub, tagged sub/v0.1.0 and unchanged since, the tree the rows of
+// TestTheGateFindsTheRepositoryFromDirWhateverGitsVariablesSay read.
+func inSub(r *repo) {
+	subModule(r, "")
+	r.commit("sub/v0.1.0")
+}
+
+// inSubLines are what the gate says of inSub's module when it finds the repository from -dir.
+var inSubLines = []string{ //nolint:gochecknoglobals // the rows' one set of lines
+	"api: the three systems' surfaces differ only as api/systems.txt says",
+	"api: the breaks since sub/v0.1.0 are the 0 lines of api/breaks/v0.1.0.txt",
+}
+
+// The gate finds the repository from the folder -dir names, whatever git's repository variables say: a
+// git hook is given GIT_DIR, and from a folder below the top git then reads that folder as the top, so
+// the gate found no tools/apidiff.mod there.
+func TestTheGateFindsTheRepositoryFromDirWhateverGitsVariablesSay(t *testing.T) {
+	t.Parallel()
+	check(t, []gateRow{
+		{
+			name:   "GIT_DIR, as a hook has it",
+			tree:   inSub,
+			folder: "sub",
+			env:    func(r *repo) []string { return []string{"GIT_DIR=" + filepath.Join(r.dir, ".git")} },
+			lines:  inSubLines,
+		},
+		{
+			name:   "GIT_DIR and GIT_WORK_TREE naming another repository",
+			tree:   inSub,
+			folder: "sub",
+			env: func(r *repo) []string {
+				other := plant(r.t)
+				other.commit()
+				return []string{"GIT_DIR=" + filepath.Join(other.dir, ".git"), "GIT_WORK_TREE=" + other.dir}
+			},
+			lines: inSubLines,
+		},
+		{
+			name:   "a folder that is not there, so git cannot start",
+			tree:   inSub,
+			folder: "gone",
+			code:   1,
+			lines:  []string{"api: git cannot list the variables that name a repository, so no repository can be found"},
 		},
 	})
 }
@@ -697,7 +750,7 @@ func TestAModuleThatRequiresItsRootIsReadThroughAWorkspaceAtTheBaseAndTheHead(t 
 			r := plant(t)
 			row.tree(r)
 			t.Setenv("GOWORK", headWork(r))
-			code, out := r.gate("sub")
+			code, out := r.gate(nil, "sub")
 			have := strings.Split(out, "\n")
 			for _, want := range row.lines {
 				if !slices.Contains(have, want) {
@@ -716,7 +769,7 @@ func TestTheGateTakesDirAndBeforeHeadAloneAndExitsTwoOtherwise(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{{"extra"}, {"-tags", "x"}, {"-dir", ".", "extra"}, {"-before-head=x"}, {"-before-head", "extra"}} {
 		var out, errOut bytes.Buffer
-		if code := run(t.Context(), args, &out, &errOut); code != 2 || out.Len() != 0 {
+		if code := run(t.Context(), args, nil, &out, &errOut); code != 2 || out.Len() != 0 {
 			t.Errorf("apigate %q: exit %d with %q, want 2 and nothing on stdout", args, code, out.String())
 		}
 	}

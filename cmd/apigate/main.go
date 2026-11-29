@@ -39,6 +39,11 @@
 // failure of git describe stops the gate red, and a shallow clone is red, as its last tag may be one it
 // never fetched.
 //
+// The repository is the one the module's folder is in. git's variables that name a repository, which
+// git rev-parse --local-env-vars lists (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE and the rest), are left
+// out of every program the gate runs, so a gate run from a git hook, which git gives GIT_DIR, still
+// finds the top from the folder -dir names.
+//
 // The exit code is 0 when all three hold, 1 when one does not or the gate could not finish, and 2 for
 // arguments it does not take.
 //
@@ -67,7 +72,7 @@ import (
 )
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(context.Background(), os.Args[1:], os.Environ(), os.Stdout, os.Stderr))
 }
 
 // systems are the systems the gate reads, darwin first: the other two are compared with it.
@@ -76,9 +81,10 @@ var systems = []string{"darwin", "linux", "windows"} //nolint:gochecknoglobals /
 // errStop ends the gate red once it has said why.
 var errStop = errors.New("apigate: stopped")
 
-// run is the command: args are its arguments, and the gate's lines go to stdout, as go-proc's gate
-// writes them. go's and git's own error output goes to stderr where that gate lets it through.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+// run is the command: args are its arguments, environ its environment, and the gate's lines go to
+// stdout, as go-proc's gate writes them. go's and git's own error output goes to stderr where that
+// gate lets it through.
+func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) int {
 	set := flag.NewFlagSet("apigate", flag.ContinueOnError)
 	set.SetOutput(stderr)
 	dir := set.String("dir", ".", "the module's `folder`: the repository's top, or a folder below it with a go.mod of its own, whose tags are <folder>/v*")
@@ -92,7 +98,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	g := &gate{ctx: ctx, out: stdout, errOut: stderr, dir: *dir, beforeHead: *beforeHead}
+	g := &gate{ctx: ctx, out: stdout, errOut: stderr, environ: environ, dir: *dir, beforeHead: *beforeHead}
 	red, err := g.run()
 	if err != nil || red || g.werr != nil {
 		return 1
@@ -106,6 +112,8 @@ type gate struct {
 	out    io.Writer
 	errOut io.Writer
 	werr   error // the first write to out that failed
+
+	environ []string // each program's environment: the caller's, less git's repository variables once find ran
 
 	dir    string // the module's folder
 	top    string // the repository's top
@@ -132,8 +140,17 @@ func (g *gate) write(b []byte) {
 func (g *gate) command(dir string, env []string, name string, args ...string) *exec.Cmd {
 	c := exec.CommandContext(g.ctx, name, args...) //nolint:gosec // G204: apidiff, go and git, with the gate's own arguments
 	c.Dir = dir
-	c.Env = append(os.Environ(), env...)
+	c.Env = append(slices.Clone(g.environ), env...)
 	return c
+}
+
+// withoutVars is environ less each entry whose name is one of names. A name is matched in any case, as
+// Windows reads it.
+func withoutVars(environ, names []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+	})
 }
 
 // run is the gate: red is true when a check does not hold, and err is errStop when the gate could not
@@ -183,12 +200,20 @@ func (g *gate) run() (red bool, err error) {
 	return red || breaksRed || marksRed, nil
 }
 
-// find sets the repository's top, the module's folder below it, and apidiff, built from
-// tools/apidiff.mod at the top.
+// find leaves git's repository variables out of the gate's environment, then sets the repository's
+// top, the module's folder below it, and apidiff, built from tools/apidiff.mod at the top.
 func (g *gate) find() error {
-	c := g.command(g.dir, nil, "git", "rev-parse", "--show-cdup", "--show-prefix")
+	c := g.command(g.dir, nil, "git", "rev-parse", "--local-env-vars")
 	c.Stderr = g.errOut
 	b, err := c.Output()
+	if err != nil {
+		g.say("api: git cannot list the variables that name a repository, so no repository can be found")
+		return errStop
+	}
+	g.environ = withoutVars(g.environ, strings.Fields(string(b)))
+	c = g.command(g.dir, nil, "git", "rev-parse", "--show-cdup", "--show-prefix")
+	c.Stderr = g.errOut
+	b, err = c.Output()
 	parts := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
 	if err != nil || len(parts) != 2 {
 		g.say("api: git cannot read the repository %s is in, so no tag can be found", g.dir)
