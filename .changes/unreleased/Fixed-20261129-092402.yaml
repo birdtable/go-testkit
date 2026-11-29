@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'testkit: the `Dials` doc says a registration isn''t always silent: where the transport chose HTTP/2, the choice registered `https`, so `RegisterProtocol("https", ...)` after it panics, "protocol https already registered"; where it chose HTTP/1.1, the registration goes through, and `Dials` doesn''t see its round tripper''s dials. v0.9.0''s notes listed a protocol registered with `RegisterProtocol` among what `Dials` cannot see, with no word of the panic.'
-time: 2026-11-29T09:24:02.000000+00:00

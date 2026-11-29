@@ -1,3 +1,0 @@
-kind: Added
-body: 'census: a new package, experimental. `census.Take` lists every identifier of the standard library that differs by system, read from the files the go tool builds for each first-class port (`go tool dist list`, then `go list -e std` per port with cgo off): one not declared for every port, declared differently, declared in a per-system file, reaching what differs, reaching syscall, or whose doc names a system. Each `Ident` says why and, for a reach, the first name it reaches. `Census.TSV` prints the list, and `Census.Settled` and `Census.Reaches` serve a caller that keeps its own decisions on it. The caller hands in the go tool and the GOROOT, so the package starts no program and reaches no disk.'
-time: 2026-11-29T10:00:00.000000+00:00
