@@ -82,12 +82,20 @@ func rerunContained(start []string) (code int, refused string, err error) {
 		_ = cmd.Wait()         //nolint:errcheck // and its end is all the run learns of it
 		return 0, Refused + "the child could not be put in the Job Object: " + err.Error(), nil
 	}
-	sigs := make(chan os.Signal, 2)
+	sigs, done, ended := make(chan os.Signal, 2), make(chan struct{}), make(chan struct{})
 	signal.Notify(sigs, os.Interrupt)
-	defer signal.Stop(sigs)
+	// signal.Stop ends the delivery, not a receive, so done ends the goroutine, and it is waited for:
+	// nothing of it is left for a leak check after Main.
+	defer func() { signal.Stop(sigs); close(done); <-ended }()
 	go func() {
-		for range sigs {
-			_ = cmd.Process.Kill() //nolint:errcheck // an interrupt ends the child that is the tests
+		defer close(ended)
+		for {
+			select {
+			case <-sigs:
+				_ = cmd.Process.Kill() //nolint:errcheck // an interrupt ends the child that is the tests
+			case <-done:
+				return
+			}
 		}
 	}()
 	if err := cmd.Wait(); err != nil {

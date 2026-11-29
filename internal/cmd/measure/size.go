@@ -264,7 +264,17 @@ import (
 // removable code: an http.Transport's fields are read unlocked, so only a function written once and
 // an atomic holder change where it dials with no write that a leaked reader races; and the copy
 // stays for a transport that is not an *http.Transport or whose TLS dial is its own.
-const Ceiling = 8327
+//
+// Raised by 32 to 8359, by measure, for the goroutines that pass a run's signals on, which now end
+// when the wait that started them returns and are waited for, so a leak check after Main finds none:
+// signal.Stop ends the delivery, not a range over the channel. nonetwork_linux.go adds 13:
+// runGuarded's done channel, the select that ends on it, the wait and their comment (8), and
+// signalsPassed, the seam its test sends a signal after, with its doc and its call (5). contain adds
+// 19: contain_linux.go 11, passOn with its doc (20) less the two loops it stands for (9), and
+// contain_windows.go 8, its wait's done channel, select, wait and comment. Read for removable code:
+// the root requires nothing and contain requires the root at v0.5.0, so they share no helper without
+// a new exported name.
+const Ceiling = 8359
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

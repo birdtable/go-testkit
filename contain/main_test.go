@@ -15,6 +15,10 @@ import (
 // so mountsRun is how a test of that run knows it is one.
 const mountsVar = "TESTKIT_CONTAIN_MOUNTS"
 
+// leakVar makes TestMain end with testkit.NoLeaks after Main, in each process of the run, so the row
+// that runs this test binary again with it set sees what the containment's waits leave behind.
+const leakVar = "TESTKIT_CONTAIN_LEAKS"
+
 // mountsRun is whether TestMain gave Main ContainMounts.
 var mountsRun bool //nolint:gochecknoglobals // set once by TestMain, before any test runs, and read by the rows of a ContainMounts run
 
@@ -29,9 +33,13 @@ func TestMain(m *testing.M) {
 	if os.Getenv(mountsVar) != "" {
 		contained, mountsRun = ContainMounts(), true
 	}
+	leaks := os.Getenv(leakVar) != ""
 	code, err := testkit.Main(m, testkit.Keep("GOWORK"), contained)
 	if err != nil {
 		panic(err)
+	}
+	if leaks {
+		code = testkit.NoLeaks(code)
 	}
 	os.Exit(code)
 }

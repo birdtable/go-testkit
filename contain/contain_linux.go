@@ -69,20 +69,34 @@ func rerunContained(start []string) (code int, refused string, err error) {
 		}
 		return 0, Refused + line, nil
 	}
-	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	defer signal.Stop(sigs)
-	go func() {
-		for s := range sigs {
-			_ = cmd.Process.Signal(s) //nolint:errcheck // a signal to a child that has ended
-		}
-	}()
+	stop := passOn(func(s os.Signal) { _ = cmd.Process.Signal(s) }) //nolint:errcheck // a signal to a child that has ended
+	defer stop()
 	if err := cmd.Wait(); err != nil {
 		if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 			return 1, "", fmt.Errorf("the tests ran in a namespace of their own, and waiting for it failed: %w", err)
 		}
 	}
 	return exitCode(cmd.ProcessState), "", nil
+}
+
+// passOn passes this process's SIGINT, SIGTERM, SIGHUP and SIGQUIT to send until the stop it returns
+// is called, which ends that and returns once the goroutine that passed them has ended: signal.Stop
+// ends the delivery, not a receive, and a goroutine left waiting is one a leak check after Main finds.
+func passOn(send func(os.Signal)) (stop func()) {
+	sigs, done, ended := make(chan os.Signal, 4), make(chan struct{}), make(chan struct{})
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	go func() {
+		defer close(ended)
+		for {
+			select {
+			case s := <-sigs:
+				send(s)
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() { signal.Stop(sigs); close(done); <-ended }
 }
 
 // exitCode is the code the shell would report for a process that ended as ps did.
@@ -142,15 +156,12 @@ func supervise(mounts bool) (code int, err error) {
 		return 1, nil
 	}
 	say(said)
-	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	go func() {
-		for s := range sigs {
-			if sg, ok := s.(syscall.Signal); ok {
-				_ = syscall.Kill(pid, sg) //nolint:errcheck // a signal to a child that has ended
-			}
+	stop := passOn(func(s os.Signal) {
+		if sg, ok := s.(syscall.Signal); ok {
+			_ = syscall.Kill(pid, sg) //nolint:errcheck // a signal to a child that has ended
 		}
-	}()
+	})
+	defer stop()
 	for {
 		var ws syscall.WaitStatus
 		got, err := syscall.Wait4(-1, &ws, 0, nil)
