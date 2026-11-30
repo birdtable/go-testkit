@@ -1,4 +1,4 @@
-# Each tier's budget and measured floor, in seconds. The budget is the ceiling: commit 2 s, push 10 s,
+# Each tier's budget and measured floor, in seconds. The budget is the ceiling: commit 2 s, push 26 s,
 # release 20 s on the host named below, as go-files' is; it stands over any rule of floor times a factor. The floor is the least of
 # three runs of the tier on a quiet host of the kind named below, from a fresh clone, and is
 # kept beside its budget as the proof there is room. A tier that runs past its budget on that kind of host fails.
@@ -9,7 +9,10 @@
 # colon, a space and whole seconds; so the shape is narrow: a comment line, or a key, a colon and a number.
 # The push tier is judged by CPU time, not by the seconds above: gate/budget.sh runs its members under
 # hatch budget --cpu, which holds their user plus system time to pre-push-cpu_limit, the same at any load.
-# pre-push-budget is then its hang guard only: hatch kills the tier at ten times it. pre-push-cpu_limit is the
+# pre-push-budget is then its hang guard only: hatch kills the tier at ten times it, so it is measured cold.
+# At ad79078 three pushes, each from a fresh clone with an empty GOCACHE of its own, through the slot, ran
+# 109 s, 172 s and 152 s by hatch's clock at 1-minute loads of 49.2, 117.8 and 132.2. Ten times the row covers
+# the slowest with half again to spare: 10 x 26 s = 260 s >= 1.5 x 172 s, so 26. pre-push-cpu_limit is the
 # largest of three pushes on the host named below, with every test run (GOFLAGS=-count=1, the build and
 # module caches warm), times a factor of 2, rounded up to whole seconds: 113.1 s, 78.6 s and 73.6 s of CPU,
 # taking 12, 10 and 11 s at loads 10.8, 19.7 and 25.0, so 227. A push that changes a package reruns its
@@ -19,7 +22,7 @@ host: Darwin-arm64
 pre-commit-floor: 1
 pre-commit-budget: 2
 pre-push-floor: 1
-pre-push-budget: 10
+pre-push-budget: 26
 release-floor: 1
 release-budget: 20
 release-budget-session: 60
