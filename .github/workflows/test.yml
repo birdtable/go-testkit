@@ -1,6 +1,13 @@
-# Runs go vet and go test, and govulncheck in a job of its own, on GitHub's hosted runners, in each of
-# the repository's three modules: the root, contain and taskfile, each in its own folder. A pull request runs on Linux and Windows; a push
-# to main, a tag and a run by hand run on macOS too. It holds no secret, and its token reads the
+# Runs go vet and go test, govulncheck, and the checks of task ci, each in a job of its own, on GitHub's
+# hosted runners, in each of the repository's three modules: the root, contain and taskfile, each in
+# its own folder. Every pull request, a push to main, a tag and a run by hand test on Linux, macOS and
+# Windows, and check the code of all three systems: a push runs hatch leak alone (hooks/pre-push),
+# which tests nothing, so a pull request lands on these runs and a review. The test job is the one
+# that needs a Mac, so it is the run's one macOS job: the organization's repositories share five
+# macOS jobs at once, and a job that waits for one can wait out its timeout. govulncheck and task ci
+# read the code built for a system by GOOS, so they run on Linux, for darwin and windows too, and
+# task ci on Windows as well, where the Taskfile and its tools run as on a Windows machine. It
+# holds no secret, and its token reads the
 # repository's contents alone. Every module is fetched by go's defaults, through the public Go module
 # proxy, as a program that imports go-testkit fetches them, and nothing is kept in the Actions cache.
 # go keeps its default -mod=readonly, so a go.mod or go.sum that is not tidy is refused.
@@ -30,11 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The hosted macOS runners are a small pool that the organization's repositories share, and
-        # a job that waits for one can wait out its whole timeout. So a pull request leaves macOS out,
-        # and main, a tag and a run by hand test on it. On any other event this excludes no os.
-        exclude:
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -69,9 +71,9 @@ jobs:
           go vet ./...
           (cd contain && go vet ./...)
           (cd taskfile && go vet ./...)
-      # A pull request runs no macOS job, and macOS's runner is arm64, so this vets the root module for
+      # macOS's runner is arm64, so this vets the root module for
       # darwin/amd64 on Linux: NoNetwork's amd64 trampoline (nonetwork_darwin_amd64.s), which no runner
-      # tests, is vetted by CI on every pull request and not only by the push tier.
+      # tests, is vetted by CI on every pull request, as task ci's vet does for every system.
       - name: go vet for darwin/amd64
         if: runner.os == 'Linux'
         run: GOOS=darwin GOARCH=amd64 go vet ./...
@@ -142,18 +144,26 @@ jobs:
             exit 1
           fi
 
-  # govulncheck over each of the three modules, on the systems the test job runs on. A standard
+  # govulncheck over each of the three modules, for each system the test job runs on. A standard
   # library advisory can reach one system alone (GO-2026-6604 reached Windows alone), and govulncheck
-  # reads the files of the system it runs on, so each system runs it on its own runner.
+  # reads the files GOOS and GOARCH select, as go build does, so each system has a job of its own,
+  # on Linux: linux/amd64, darwin/arm64 and windows/amd64, the systems and architectures of the
+  # test job's runners. None of the three modules has a cgo file for darwin or windows, and darwin's
+  # standard library reads the same files with cgo on or off, so the job reads what a run on a Mac
+  # or on Windows read.
   govulncheck:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        # The same systems as the test job, for the same reason.
-        exclude:
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
-    runs-on: ${{ matrix.os }}
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+    name: govulncheck (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -179,10 +189,56 @@ jobs:
       # non-zero on any vulnerability the code calls, which fails the job; nothing is allowed past it.
       # The root, then contain and taskfile, each as the test job runs it: contain with the go-testkit
       # its go.mod requires, fetched as a program that imports contain fetches it, and not through the
-      # release tier's workspace of this tree.
+      # release tier's workspace of this tree. govulncheck is built for the runner, with no GOOS set,
+      # as contain-vuln builds it, since go tool with GOOS set would build it for that system; then
+      # GOOS and GOARCH name the system it reads.
       - name: govulncheck
+        env:
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
         run: |
           go version
-          go tool -modfile=tools/govulncheck.mod govulncheck ./...
-          go tool -modfile=tools/govulncheck.mod govulncheck -C contain ./...
-          go tool -modfile=tools/govulncheck.mod govulncheck -C taskfile ./...
+          bin=$(go tool -modfile=tools/govulncheck.mod -n govulncheck)
+          echo "govulncheck for $TARGET_GOOS/$TARGET_GOARCH"
+          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" ./...
+          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C contain ./...
+          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C taskfile ./...
+
+  # task ci over the three modules, for each system: what the push tier ran before it became hatch
+  # leak, but the tests and govulncheck, which the jobs above run. gofmt; go vet and go build for
+  # linux, darwin and windows on amd64 and arm64, and for aix, illumos and solaris (the cross-build
+  # of MORE_SYSTEMS), vet for linux/mips64le too; golangci-lint for each of those systems;
+  # actionlint; the module graph; the API gate; the size ceiling; gitleaks over the whole history;
+  # go mod verify and tidy; the licences; and changie's parse of every .changes/unreleased entry.
+  # Each member that reads a system's files sets GOOS for darwin and windows as for linux itself
+  # (the API gate runs apidiff for each), so one run on Linux checks all three, and GOOS is not set
+  # around task ci, which would build task and each pinned tool for a system the runner cannot run.
+  # The module sets the licences read are the same on all three, and none of the modules has a cgo
+  # file for darwin or windows. It runs on Windows too, which no GOOS on Linux stands for: there the
+  # Taskfile's commands and the pinned tools run as a Windows contributor runs them. It does not run
+  # on macOS, whose hosted runners are few: the test job is the run's one macOS job.
+  # --output=prefixed names each line by its member, so the log names every check it ran, and
+  # --concurrency keeps the members on a three-core runner from running all at once.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The whole history and its tags: secrets scans the history, and the API gates read each
+      # module's last tag with git describe.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: task ci
+        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 ci

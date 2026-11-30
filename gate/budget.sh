@@ -12,15 +12,7 @@
 # hatch holds no policy, so this file holds testkit's: which row applies on this kind of host, and
 # that a pre-commit whose load at its start was above 15 passes past its budget, saying so, the
 # tier's every other step being green for its budget step to run at all. A release past its budget
-# fails at any load.
-#
-# pre-push is one step, cpu: `hatch budget --cpu` runs the tier's members, `task <tier>-members`, in a
-# tree of its own, and holds their CPU time, user plus system, to the tier's <tier>-cpu_limit row.
-# CPU time is the same on a quiet machine and a loaded one, so no load excuses anything: an overrun
-# fails at any load, and a tier under its CPU row passes over its wall row. The wall row,
-# <tier>-budget, is the hang guard only: hatch kills a tree still running at ten times it, and fails
-# it as hung. hatch prints the CPU time, the wall time and the load. On a kind of host with no row the
-# members run alone and the time is printed. No tier skips, and none is tried again.
+# fails at any load. The push tier has no budget step: it is hatch leak, and runs no test.
 #
 # Nothing here is taken from a Task var or the caller's environment: a start or load kept in a var
 # would be whatever the caller's environment said, as `LOAD=16 git push`. The tier and step are set
@@ -29,9 +21,9 @@
 # job's timeout holds it, so the release budget is not applied there.
 unset IFS
 case "$tier" in
-pre-commit | pre-push | release) ;;
+pre-commit | release) ;;
 *)
-	echo "budget: the tier is '$tier', and wants pre-commit, pre-push or release" >&2
+	echo "budget: the tier is '$tier', and wants pre-commit or release" >&2
 	exit 1
 	;;
 esac
@@ -46,26 +38,8 @@ start)
 	exit 0
 	;;
 end) ;;
-cpu)
-	# The row is the tier's own on the kind of host budgets.yaml names; elsewhere there is none, and
-	# the time is printed. hatch is built before the start, so its first build is not timed. Each row
-	# is a key, a colon, a space and whole seconds: <tier>-budget the wall row and <tier>-cpu_limit the
-	# CPU row, whose id is the tier. A tier with no CPU row is refused by hatch, by name.
-	go tool -modfile=tools/hatch.mod hatch budget --load --window 1 >/dev/null 2>&1 || true
-	start=$(date +%s)
-	host=$(uname -sm 2>/dev/null | tr ' ' '-')
-	if [ "$host" != "$(awk -F': *' '$1 == "host" { print $2 }' budgets.yaml)" ]; then
-		go tool -modfile=tools/task.mod task "$tier-members" || exit 1
-		echo "$tier took $(($(date +%s) - start))s; no budget for this kind of host ($host), so none applies"
-		exit 0
-	fi
-	set -- --cpu --cpu-row '^(?P<id>[a-z-]+)-cpu_limit: (?P<limit>[0-9]+)$' --budgets budgets.yaml --row '^(?P<id>[a-z-]+)-budget: (?P<limit>[0-9]+)$'
-	set -- "$@" --tier "$tier" --since "$start" --window 1 --noun "$tier"
-	go tool -modfile=tools/hatch.mod hatch budget "$@" --advice "a tier over its CPU budget is a speed bug to find; budgets.yaml has the budgets" -- go tool -modfile=tools/task.mod task "$tier-members"
-	exit
-	;;
 *)
-	echo "budget: the step is '$step', and wants start, end or cpu" >&2
+	echo "budget: the step is '$step', and wants start or end" >&2
 	exit 1
 	;;
 esac
