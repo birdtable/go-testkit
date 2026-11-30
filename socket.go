@@ -18,10 +18,12 @@ import (
 // listener: the socket is bound, never listens and is closed before Socket returns, and the file
 // stays, so a connect to it is refused, even while another goroutine starts a process.
 //
-// The socket is made in a folder of its own under os.TempDir and renamed to path. So path may be as
-// long as the system allows a file, and is on the volume of os.TempDir, as t.TempDir is. The socket's
-// path in that folder may not pass SocketPathMax: where os.TempDir is too long for it, t fails naming
-// the limit, before any socket is made. t's cleanup removes the plant, so the folder holding it can be
+// A path of up to SocketPathMax bytes, as ShortDir's are, has the socket made at it, so it may be on
+// any volume. A longer path, up to as long as the system allows a file, has it made in a folder of
+// its own under os.TempDir and renamed to path, which must then be on os.TempDir's volume, as
+// t.TempDir is; where it is not, t fails saying so. The socket's path in that folder may not pass
+// SocketPathMax: where os.TempDir is too long for it, t fails naming the limit, before any socket is
+// made. t's cleanup removes the plant, so the folder holding it can be
 // removed once t ends. Something already at path, a folder of path's that is missing, or a socket
 // the system will not make fails t.
 func Socket(t testing.TB, path string) {
@@ -29,21 +31,26 @@ func Socket(t testing.TB, path string) {
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("testkit: Socket: something is at %s already, or it cannot be read (%v)", path, err)
 	}
-	dir, err := socketDir(os.TempDir())
-	if err != nil {
-		t.Fatalf("testkit: Socket: the folder to make the socket in: %v", err)
-	}
-	defer func() {
-		if err := os.RemoveAll(dir); err != nil {
-			t.Errorf("testkit: Socket: removing the folder it made the socket in: %v", err)
+	made := path
+	if len(path) > SocketPathMax {
+		dir, err := socketDir(os.TempDir())
+		if err != nil {
+			t.Fatalf("testkit: Socket: the folder to make the socket in: %v", err)
 		}
-	}()
-	made := filepath.Join(dir, "s")
+		defer func() {
+			if err := os.RemoveAll(dir); err != nil {
+				t.Errorf("testkit: Socket: removing the folder it made the socket in: %v", err)
+			}
+		}()
+		made = filepath.Join(dir, "s")
+	}
 	if err := bindSocket(made, func(uintptr) {}); err != nil {
 		t.Fatalf("testkit: Socket: the system made no socket at %s: %v", made, err)
 	}
-	if err := os.Rename(made, path); err != nil {
-		t.Fatalf("testkit: Socket: %v", err)
+	if made != path {
+		if err := os.Rename(made, path); err != nil {
+			t.Fatalf("testkit: Socket: %s is over SocketPathMax (%d), so the socket is made under os.TempDir and renamed there, which needs both on one filesystem: %v", path, SocketPathMax, err)
+		}
 	}
 	t.Cleanup(func() {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
