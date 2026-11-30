@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -422,7 +425,69 @@ func TestTheGateIsGreenOnATreeItsFilesDescribe(t *testing.T) {
 				"api: the breaks since sub/v0.1.0 are the 1 lines of api/breaks/v0.1.0.txt",
 			},
 		},
+		{
+			name: "a caller's GOOS and GOARCH naming a system and an architecture the host is not",
+			tree: func(r *repo) {
+				r.commit("v0.1.0")
+				r.commit()
+			},
+			env: func(*repo) []string { return notTheHost() },
+			lines: []string{
+				"api: the three systems' surfaces differ only as api/systems.txt says",
+				"api: the breaks since v0.1.0 are the 0 lines of api/breaks/v0.1.0.txt",
+			},
+		},
 	})
+}
+
+// notTheHost sets GOOS and GOARCH to a system and an architecture other than the host's, both of
+// which the gate reads: an apidiff built for them is one the host cannot run, as a Linux host cannot
+// run a Windows binary, nor a Windows host a Linux one.
+func notTheHost() []string {
+	goos, goarch := "windows", "arm64"
+	if runtime.GOOS == "windows" { //nolint:forbidigo // arch.ports.1: the row needs a system the host is not, which only the host's own names
+		goos = "linux"
+	}
+	if runtime.GOARCH == "arm64" { //nolint:forbidigo // arch.ports.1: the row needs an architecture the host is not, which only the host's own names
+		goarch = "amd64"
+	}
+	return []string{"GOOS=" + goos, "GOARCH=" + goarch}
+}
+
+// A run of apidiff that fails without a word of its own, as one that never started or that the gate's
+// cancellation stopped, has the gate say the run's error, after the line apidiff would have written.
+// Before, the gate wrote apidiff's error output alone, which such a run leaves empty, so the red line
+// said apidiff could not write the export data and nothing said why.
+//
+// What it costs when this fails: a gate red on a host where apidiff cannot run, or is killed, names no
+// cause, and the host's run must be repeated by hand to find one.
+func TestTheGateSaysWhyARunOfApidiffFailed(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "apidiff")
+	stopped, stop := context.WithCancelCause(t.Context())
+	stop(errors.New("the row's stop"))
+	for _, row := range []struct {
+		name string
+		ctx  context.Context //nolint:containedctx // each row's context, as the gate holds one
+		want []string        // what the gate's line for the run holds
+	}{
+		{name: "apidiff not there to start", ctx: t.Context(), want: []string{"api: apidiff for darwin: ", missing}},
+		{name: "the gate stopped", ctx: stopped, want: []string{"api: apidiff for darwin: ", context.Canceled.Error(), "(the gate was stopped: the row's stop)"}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			g := &gate{ctx: row.ctx, out: &out, errOut: &out, bin: missing, tmp: t.TempDir()}
+			if g.exportData(t.TempDir(), "darwin", "darwin.exp", nil) {
+				t.Fatalf("a run of an apidiff that cannot run passed; want it failed")
+			}
+			for _, want := range row.want {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("the gate wrote %q; want a line holding %q", out.String(), want)
+				}
+			}
+		})
+	}
 }
 
 // inSub is a module in the folder sub, tagged sub/v0.1.0 and unchanged since, the tree the rows of
