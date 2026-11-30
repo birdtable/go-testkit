@@ -26,8 +26,8 @@ import (
 // SocketPathMax: where os.TempDir is too long for it, t fails naming the limit, before any socket is
 // made. A path whose first byte is '@' fails t on every system, before anything is made: Linux binds
 // such a name as an abstract socket, which has no file and no permissions. t's cleanup removes the
-// plant, so the folder holding it can be removed once t ends. Something already at path, a folder of path's that is missing, or a socket
-// the system will not make fails t.
+// plant, so the folder holding it can be removed once t ends. Something already at path, a folder of
+// path's that is missing, or a socket the system will not make fails t.
 func Socket(t testing.TB, path string) {
 	t.Helper()
 	if strings.HasPrefix(path, "@") {
