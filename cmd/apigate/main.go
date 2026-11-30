@@ -34,7 +34,11 @@
 //     say against its mark: the line and that doc line are named.
 //
 // apidiff exits 0 on a break, so its output decides, and it fails on a tree that does not build: every
-// apidiff that fails stops the gate red, never an empty report. Only git's own answers that no tag is
+// apidiff that fails stops the gate red, never an empty report, and the gate says why the run failed
+// (its exit status, the signal that killed it, the error that kept it from starting, or the gate's
+// own cancellation) after apidiff's error output. apidiff is built for the host the gate runs on: the
+// caller's GOOS and GOARCH are the passes' and never the build's, so a GOARCH set for the export data
+// cannot make an apidiff the host cannot run. Only git's own answers that no tag is
 // there ("No names found", "No tags can describe") let check 2 pass with a line that says so; any other
 // failure of git describe stops the gate red, and a shallow clone is red, as its last tag may be one it
 // never fetched.
@@ -66,6 +70,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,7 +206,8 @@ func (g *gate) run() (red bool, err error) {
 }
 
 // find leaves git's repository variables out of the gate's environment, then sets the repository's
-// top, the module's folder below it, and apidiff, built from tools/apidiff.mod at the top.
+// top, the module's folder below it, and apidiff, built from tools/apidiff.mod at the top for the
+// system and architecture the gate runs on, whatever GOOS and GOARCH the caller set.
 func (g *gate) find() error {
 	c := g.command(g.dir, nil, "git", "rev-parse", "--local-env-vars")
 	c.Stderr = g.errOut
@@ -221,11 +227,12 @@ func (g *gate) find() error {
 	}
 	g.top = filepath.Join(g.dir, filepath.FromSlash(parts[0]))
 	g.folder = parts[1]
-	c = g.command(g.top, []string{"CGO_ENABLED=0", "GOWORK=off"}, "go", "tool", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-n", "apidiff")
+	host := []string{"CGO_ENABLED=0", "GOWORK=off", "GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH} //nolint:forbidigo // arch.ports.1: names the host to go for apidiff's build, not branched on
+	c = g.command(g.top, host, "go", "tool", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-n", "apidiff")
 	c.Stderr = g.errOut
 	b, err = c.Output()
 	if err != nil {
-		g.say("api: apidiff could not be built from tools/apidiff.mod")
+		g.say("api: apidiff could not be built from tools/apidiff.mod: %v", g.runError(err))
 		return errStop
 	}
 	g.bin = strings.TrimSpace(string(b))
@@ -238,16 +245,28 @@ func (g *gate) path(name string) string {
 }
 
 // exportData has apidiff write the export data of the module in dir for goos to the gate's file
-// named name, with env set too. On a failure it writes apidiff's error output and is false.
+// named name, with env set too. On a failure it writes apidiff's error output, then a line with the
+// run's own error, and is false: a run that never started, or one a signal ended, writes no error
+// output of apidiff's, and only that line says why.
 func (g *gate) exportData(dir, goos, name string, env []string) bool {
 	var e bytes.Buffer
 	c := g.command(dir, append([]string{"GOOS=" + goos, "CGO_ENABLED=0"}, env...), g.bin, "-m", "-w", g.path(name), ".")
 	c.Stdout, c.Stderr = g.out, &e
 	if err := c.Run(); err != nil {
 		g.write(e.Bytes())
+		g.say("api: apidiff for %s: %v", goos, g.runError(err))
 		return false
 	}
 	return true
+}
+
+// runError is err, a program's run's error, with the gate's context's cause where that has ended: a
+// run the gate's cancellation killed then says so, and not only the signal.
+func (g *gate) runError(err error) error {
+	if cause := context.Cause(g.ctx); cause != nil {
+		return fmt.Errorf("%w (the gate was stopped: %w)", err, cause)
+	}
+	return err
 }
 
 // report is apidiff's report from the export data from to the export data to, the gate's files, with
@@ -296,7 +315,7 @@ func (g *gate) systems() (bool, error) {
 	for _, goos := range systems[1:] {
 		one, err := g.report("darwin.exp", goos+".exp", false)
 		if err != nil {
-			g.say("api: apidiff cannot compare darwin with %s", goos)
+			g.say("api: apidiff cannot compare darwin with %s: %v", goos, g.runError(err))
 			return false, errStop
 		}
 		for _, line := range records(one) {
@@ -357,7 +376,7 @@ func (g *gate) breaks() (bool, error) {
 		}
 		one, err := g.report("old-"+goos+".exp", goos+".exp", true)
 		if err != nil {
-			g.say("api: apidiff cannot compare %s with the tree for %s", base, goos)
+			g.say("api: apidiff cannot compare %s with the tree for %s: %v", base, goos, g.runError(err))
 			return false, errStop
 		}
 		got = append(got, records(one)...)

@@ -346,7 +346,12 @@ import (
 //
 // Raised by 5 to 9989, by measure, for that fix's review: socket.go 5 (a path whose first byte is
 // '@' is refused, as Linux would bind it as an abstract socket). 9989 is 4.7% over v0.10.0's 9545.
-const Ceiling = 9989
+//
+// Raised by 19 to 10008, by measure, for cmd/apigate's two fixes: main.go 19 (a failed run of
+// apidiff has the gate write the run's own error, with the gate's cancellation where that stopped it,
+// and apidiff is built for the host whatever GOOS and GOARCH the caller set). 10008 is 4.9% over
+// v0.10.0's 9545, under the 5% line of 10022.
+const Ceiling = 10008
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
