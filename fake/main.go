@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -36,9 +37,16 @@ type handler = func(arg string, args []string) (code int, end bool)
 // The steps file is found from the program's own path with every link resolved, so a link to a
 // stand-in runs that stand-in's steps and never a file beside the link. Steps that cannot be found
 // or read, a step this build does not know and a Custom step with no handler each end the stand-in
-// with code 125 before it does anything.
+// with code 125 before it does anything. Whatever step it is doing, the stand-in ends with code 125
+// and a line on stderr that starts "fake: ended:" when the test process that placed it ends or its
+// run reaches its limit, as the package says.
 func Main(custom map[string]func(arg string, args []string) (code int, end bool)) {
-	os.Exit(run(custom, os.Args[1:])) //nolint:forbidigo,revive // go.errors.4 and deep-exit: this is the main of every stand-in, which ends with its steps' code
+	// ending is taken by whichever ends the stand-in first, this exit or the guard's, and never let go,
+	// so the other waits for the process to end and no second code or line follows the first.
+	var ending sync.Mutex
+	code := run(custom, os.Args[1:], time.Now(), &ending)
+	ending.Lock()
+	os.Exit(code) //nolint:forbidigo,revive // go.errors.4 and deep-exit: this is the main of every stand-in, which ends with its steps' code
 }
 
 // fail says on stderr what the stand-in could not do, and is the code it ends with.
@@ -47,8 +55,17 @@ func fail(what string, err error) int {
 	return failed
 }
 
-// run is Main less the exit: the code the stand-in ends with.
-func run(custom map[string]handler, args []string) int {
+// quit ends the stand-in with code failed and a line on stderr that says why, once it holds ending,
+// which Main's exit takes too. It does not return.
+func quit(ending *sync.Mutex, why string) {
+	ending.Lock()
+	fmt.Fprintln(os.Stderr, ended, why)
+	os.Exit(failed) //nolint:forbidigo,revive // go.errors.4 and deep-exit: the stand-in ends whatever step it is doing, as Main's exit does
+}
+
+// run is Main less the exit: the code the stand-in, started at start, ends with. The guard it starts
+// takes ending before it ends the stand-in.
+func run(custom map[string]handler, args []string, start time.Time, ending *sync.Mutex) int {
 	path, err := stepsPath()
 	if err != nil {
 		return fail("its own path", err)
@@ -57,12 +74,13 @@ func run(custom map[string]handler, args []string) int {
 	if err != nil {
 		return fail("its steps", err)
 	}
-	steps, err := parse(raw, custom)
+	f, err := parse(raw, custom)
 	if err != nil {
 		return fail("its steps in "+path, err)
 	}
+	guard(f, start, ending)
 	s := &standIn{custom: custom, args: args}
-	code, _ := s.do(steps)
+	code, _ := s.do(f.Steps)
 	runtime.KeepAlive(s) // what a Hold step filled is the program's own until here
 	return code
 }
@@ -83,18 +101,25 @@ func stepsPath() (string, error) {
 
 // parse reads a steps file whole and checks each step before any is done: a field or a step this
 // build does not know, a Custom step with no handler in custom, a Run step with no program and a step
-// Program refuses as written (an Exit code or a Hold out of range) are each an error.
-func parse(raw []byte, custom map[string]handler) ([]wire, error) {
+// Program refuses as written (an Exit code or a Hold out of range) are each an error, and so is a file
+// that names no test process or no limit, which a stand-in would run unbounded.
+func parse(raw []byte, custom map[string]handler) (file, error) {
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
-	var steps []wire
-	if err := dec.Decode(&steps); err != nil {
-		return nil, err
+	var f file
+	if err := dec.Decode(&f); err != nil {
+		return file{}, err
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("more than one list of steps")
+		return file{}, errors.New("more than one steps file")
 	}
-	return steps, check(steps, custom)
+	switch {
+	case f.Parent <= 0:
+		return file{}, fmt.Errorf("a test process of %d, and an id is more than 0", f.Parent)
+	case f.Limit <= 0:
+		return file{}, fmt.Errorf("a limit of %s, and a limit is more than 0", time.Duration(f.Limit))
+	}
+	return f, check(f.Steps, custom)
 }
 
 // check is why the stand-in cannot do steps, those of a When or an IfExists among them, or nil.

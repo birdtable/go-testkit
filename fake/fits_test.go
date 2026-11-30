@@ -41,12 +41,13 @@ func TestAPatternFitsByItsStarsAlone(t *testing.T) {
 	}
 }
 
-// A steps file is checked whole before a step is done: what is not JSON, a second list, a field or a
-// step this build does not know, a Custom step with no handler (in a When and an IfExists too) and a
-// Run step with no program are each refused; the same steps with the handler are read.
+// A steps file is checked whole before a step is done: what is not JSON, a second file, a field or a
+// step this build does not know, a Custom step with no handler (in a When and an IfExists too), a Run
+// step with no program, and a file that names no test process or no limit are each refused; the same
+// steps with the handler are read.
 //
-// What it costs when this fails: a stand-in does half of a list it cannot finish, or reads a steps
-// file written for another build as fewer steps than it holds.
+// What it costs when this fails: a stand-in does half of a list it cannot finish, reads a steps file
+// written for another build as fewer steps than it holds, or runs with nothing to end it.
 func TestAStepsFileIsCheckedWholeBeforeAStepIsDone(t *testing.T) {
 	t.Parallel()
 	shout := map[string]handler{"shout": func(string, []string) (int, bool) { return 0, false }}
@@ -54,37 +55,47 @@ func TestAStepsFileIsCheckedWholeBeforeAStepIsDone(t *testing.T) {
 		name, raw, want string
 		custom          map[string]handler
 	}{
-		{name: "not JSON", raw: `[{"op":"out"`, want: "unexpected EOF"},
-		{name: "not a list", raw: `{"op":"out"}`, want: "cannot unmarshal"},
-		{name: "a second list", raw: `[] []`, want: "more than one list"},
-		{name: "an unknown field", raw: `[{"op":"out","shell":"sh"}]`, want: `unknown field "shell"`},
-		{name: "an unknown step", raw: `[{"op":"out","text":"x"},{"op":"shell"}]`, want: `the step "shell" is not one`},
-		{name: "no step", raw: `[{"text":"x"}]`, want: `the step "" is not one`},
-		{name: "an unknown step in a When", raw: `[{"op":"when","text":"*","then":[{"op":"shell"}]}]`, want: `the step "shell" is not one`},
-		{name: "an unknown step in an else", raw: `[{"op":"if-exists","path":"x","else":[{"op":"shell"}]}]`, want: `the step "shell" is not one`},
-		{name: "a Custom step and no handler", raw: `[{"op":"custom","path":"shout"}]`, want: `the Custom step "shout" has no handler`},
-		{name: "a Custom step in a When and no handler", raw: `[{"op":"when","text":"*","then":[{"op":"custom","path":"shout"}]}]`, want: `the Custom step "shout" has no handler`},
-		{name: "a Custom step of another name", raw: `[{"op":"custom","path":"whisper"}]`, want: `the Custom step "whisper" has no handler`, custom: shout},
-		{name: "a Run step with no program", raw: `[{"op":"run"}]`, want: "a Run step names no program"},
-		{name: "an Exit past 255", raw: `[{"op":"exit","n":256}]`, want: "an Exit with code 256"},
-		{name: "an Exit below 0", raw: `[{"op":"exit","n":-1}]`, want: "an Exit with code -1"},
-		{name: "an Exit of the stand-in's own failure", raw: `[{"op":"exit","n":125}]`, want: "an Exit with code 125"},
-		{name: "a Hold below 0", raw: `[{"op":"hold","n":-1}]`, want: "a Hold of -1 MiB"},
-		{name: "a Hold past the most", raw: `[{"op":"hold","n":8796093022208}]`, want: "a Hold of 8796093022208 MiB"},
-		{name: "an Exit past 255 in a When", raw: `[{"op":"when","text":"*","then":[{"op":"exit","n":256}]}]`, want: "an Exit with code 256"},
-		{name: "an Exit of 255", raw: `[{"op":"exit","n":255}]`},
-		{name: "a Custom step with its handler", raw: `[{"op":"custom","path":"shout"}]`, custom: shout},
-		{name: "no steps", raw: `[]`},
+		{name: "not JSON", raw: `{"parent":1`, want: "unexpected EOF"},
+		{name: "a bare list, as steps were before a test process and a limit", raw: `[{"op":"out"}]`, want: "cannot unmarshal"},
+		{name: "a second file", raw: steps(`[]`) + steps(`[]`), want: "more than one steps file"},
+		{name: "an unknown field of the file", raw: `{"parent":1,"limit":1,"steps":[],"shell":"sh"}`, want: `unknown field "shell"`},
+		{name: "no test process", raw: `{"limit":1,"steps":[]}`, want: "a test process of 0"},
+		{name: "a test process below 1", raw: `{"parent":-1,"limit":1,"steps":[]}`, want: "a test process of -1"},
+		{name: "no limit", raw: `{"parent":1,"steps":[]}`, want: "a limit of 0s"},
+		{name: "a limit below 0", raw: `{"parent":1,"limit":-1,"steps":[]}`, want: "a limit of -1ns"},
+		{name: "an unknown field", raw: steps(`[{"op":"out","shell":"sh"}]`), want: `unknown field "shell"`},
+		{name: "an unknown step", raw: steps(`[{"op":"out","text":"x"},{"op":"shell"}]`), want: `the step "shell" is not one`},
+		{name: "no step", raw: steps(`[{"text":"x"}]`), want: `the step "" is not one`},
+		{name: "an unknown step in a When", raw: steps(`[{"op":"when","text":"*","then":[{"op":"shell"}]}]`), want: `the step "shell" is not one`},
+		{name: "an unknown step in an else", raw: steps(`[{"op":"if-exists","path":"x","else":[{"op":"shell"}]}]`), want: `the step "shell" is not one`},
+		{name: "a Custom step and no handler", raw: steps(`[{"op":"custom","path":"shout"}]`), want: `the Custom step "shout" has no handler`},
+		{name: "a Custom step in a When and no handler", raw: steps(`[{"op":"when","text":"*","then":[{"op":"custom","path":"shout"}]}]`), want: `the Custom step "shout" has no handler`},
+		{name: "a Custom step of another name", raw: steps(`[{"op":"custom","path":"whisper"}]`), want: `the Custom step "whisper" has no handler`, custom: shout},
+		{name: "a Run step with no program", raw: steps(`[{"op":"run"}]`), want: "a Run step names no program"},
+		{name: "an Exit past 255", raw: steps(`[{"op":"exit","n":256}]`), want: "an Exit with code 256"},
+		{name: "an Exit below 0", raw: steps(`[{"op":"exit","n":-1}]`), want: "an Exit with code -1"},
+		{name: "an Exit of the stand-in's own failure", raw: steps(`[{"op":"exit","n":125}]`), want: "an Exit with code 125"},
+		{name: "a Hold below 0", raw: steps(`[{"op":"hold","n":-1}]`), want: "a Hold of -1 MiB"},
+		{name: "a Hold past the most", raw: steps(`[{"op":"hold","n":8796093022208}]`), want: "a Hold of 8796093022208 MiB"},
+		{name: "an Exit past 255 in a When", raw: steps(`[{"op":"when","text":"*","then":[{"op":"exit","n":256}]}]`), want: "an Exit with code 256"},
+		{name: "an Exit of 255", raw: steps(`[{"op":"exit","n":255}]`)},
+		{name: "a Custom step with its handler", raw: steps(`[{"op":"custom","path":"shout"}]`), custom: shout},
+		{name: "no steps", raw: steps(`[]`)},
+		{name: "a deadline and a namespace", raw: `{"parent":1,"namespace":"pid:[1]","deadline":1,"limit":1,"steps":[]}`},
 	} {
-		steps, err := parse([]byte(c.raw), c.custom)
+		f, err := parse([]byte(c.raw), c.custom)
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: refused: %v", c.name, err)
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
-			t.Errorf("%s: %v, %v; want an error holding %q", c.name, steps, err, c.want)
+			t.Errorf("%s: %+v, %v; want an error holding %q", c.name, f, err, c.want)
 		}
 	}
 }
+
+// steps is a steps file of the test process 1, with a limit of a nanosecond, whose steps are the JSON
+// list list.
+func steps(list string) string { return `{"parent":1,"limit":1,"steps":` + list + `}` }
 
 // Every step a function of this package makes is one the stand-in knows, with its fields: what
 // Program writes, the default stand-in reads, less the Custom step it has no handler for.

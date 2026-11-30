@@ -16,6 +16,18 @@
 // cannot read) ends the stand-in with code 125 and one line on stderr that starts "fake:". A path in
 // a step is read by the stand-in, so a relative one is relative to the folder the stand-in runs in.
 // No step names a shell, and no step looks a program up by name: Run and Exec take a path.
+//
+// A stand-in never outlives the test that placed it. It ends, whatever step it is doing, when the
+// test process that called Program ends, though that process was killed or ended by a -timeout panic
+// and ran none of its cleanup, and at the latest when its run reaches its limit: the test's deadline,
+// where t has one, or 10 minutes after the stand-in started, whichever is sooner. Within sets the 10
+// minutes. Either end is code 125 with one line on stderr that starts "fake: ended:", which no step
+// gives: Exit refuses 125. The test process is watched by the process id Program recorded, never by
+// the stand-in's parent, so a stand-in a product started is watched too: on macOS and the BSDs by
+// kqueue, on Linux by a pidfd, on Windows by a wait on the process. Where it cannot be watched (a
+// Linux before 5.3, a stand-in run in another pid namespace than its test's, a test process of another
+// account's) the limit alone ends the stand-in, and the limit also ends one whose test's process id a
+// later process took.
 package fake
 
 import (
@@ -87,7 +99,8 @@ func Err(s string) Step { return Step{wire{Op: opErr, Text: s}} }
 func OutBytes(b []byte) Step { return Step{wire{Op: opOutBytes, Bytes: b}} }
 
 // Exit is a step that ends the stand-in with code, from 0 to 255, the codes every system ends a
-// process with alike, and not 125, which is the stand-in's own failure. Program refuses any other.
+// process with alike, and not 125, which is the stand-in's own failure and its end with its test.
+// Program refuses any other.
 func Exit(code int) Step { return Step{wire{Op: opExit, N: int64(code)}} }
 
 // Sleep is a step that waits d.
@@ -216,13 +229,59 @@ func refuse(ws []wire, handlers bool) string {
 	return ""
 }
 
-// A Builder places stand-ins built from one main package. From makes one.
-type Builder struct{ pkg string }
+// defaultLimit is the most a run of a stand-in lasts unless Within gives another.
+const defaultLimit = 10 * time.Minute
+
+// A file is a steps file whole: the steps, and what ends a run of them early. parent is the process id
+// of the test process that placed the stand-in, and namespace its pid namespace on Linux, "" elsewhere;
+// deadline is the test's deadline in Unix nanoseconds, 0 for none, and limit the most a run lasts.
+type file struct {
+	Parent    int    `json:"parent"`
+	Namespace string `json:"namespace,omitempty"`
+	Deadline  int64  `json:"deadline,omitempty"`
+	Limit     int64  `json:"limit"`
+	Steps     []wire `json:"steps"`
+}
+
+// A Builder places stand-ins built from one main package. From makes one, and Within one of the
+// default stand-in.
+type Builder struct {
+	pkg    string
+	limit  time.Duration // the most a run lasts, which Within gave
+	within bool          // whether Within gave limit; else it is defaultLimit
+}
 
 // From is a Builder of stand-ins built from pkg, a product's own main package whose main calls Main
 // with its handlers. pkg is what testkit's Build takes: an import path, or a folder read from the
 // module the test runs in.
 func From(pkg string) Builder { return Builder{pkg: pkg} }
+
+// Within is a Builder of the default stand-in whose every run ends after d at the latest, in place of
+// 10 minutes, or at the test's deadline where that is sooner. Program refuses a d of 0 or less.
+func Within(d time.Duration) Builder { return Builder{pkg: defaultPkg}.Within(d) }
+
+// Within is the Builder with each run of its stand-ins ended after d at the latest, in place of 10
+// minutes, or at the test's deadline where that is sooner. Program refuses a d of 0 or less.
+func (b Builder) Within(d time.Duration) Builder {
+	b.limit, b.within = d, true
+	return b
+}
+
+// steps is the steps file Program writes for ws, placed by the test t in this process.
+func (b Builder) steps(t testing.TB, ws []wire) file {
+	t.Helper()
+	f := file{Parent: os.Getpid(), Namespace: namespace(), Limit: int64(defaultLimit), Steps: ws}
+	if b.within {
+		f.Limit = int64(b.limit)
+	}
+	// testing.TB has no Deadline; *testing.T has one, and a test run with -timeout 0 has none.
+	if d, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
+		if when, set := d.Deadline(); set {
+			f.Deadline = when.UnixNano()
+		}
+	}
+	return f
+}
 
 // Program puts the default stand-in in folder under name, which does steps in order when it is run,
 // and is its path, with .exe added on Windows. name is one file name in folder, without the .exe.
@@ -231,22 +290,28 @@ func From(pkg string) Builder { return Builder{pkg: pkg} }
 // it; for a name already in folder, as a program or as a steps file; for a Custom step, which only a
 // stand-in built by From does; and for a step the stand-in could not do as written: an Exit code
 // outside 0 to 255 or 125, a Hold outside 0 to 65536 MiB, or text, a path or an argument that is not
-// UTF-8. A step in a When or an IfExists is refused alike.
+// UTF-8. A step in a When or an IfExists is refused alike. It records this process as the test
+// process the stand-in ends with, and t's deadline as the latest it runs to.
 func Program(t testing.TB, folder, name string, steps ...Step) string {
 	t.Helper()
 	return Builder{pkg: defaultPkg}.Program(t, folder, name, steps...)
 }
 
 // Program is the package's Program with the stand-in built from the Builder's package, so a Custom
-// step is one of its steps.
+// step is one of its steps, and each run ended by the Builder's limit. It refuses a Within of 0 or
+// less too.
 func (b Builder) Program(t testing.TB, folder, name string, steps ...Step) string {
 	t.Helper()
 	ws := wires(steps)
+	if b.within && b.limit <= 0 {
+		t.Fatalf("fake: Program of %s: refused a Within of %s: a run's limit is more than 0", name, b.limit)
+		return ""
+	}
 	if why := refuse(ws, b.pkg != defaultPkg); why != "" {
 		t.Fatalf("fake: Program of %s: %s", name, why)
 		return ""
 	}
-	raw, err := json.Marshal(ws)
+	raw, err := json.Marshal(b.steps(t, ws))
 	if err != nil {
 		t.Fatalf("fake: Program of %s: its steps: %v", name, err)
 		return ""
