@@ -122,6 +122,30 @@ func TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder(t *testin
 	}
 }
 
+// TestSocketRefusesAPathThatStartsWithAnAt: Socket at a path whose first byte is '@' fails the
+// test naming the path, on every system, and plants nothing there. Linux binds such a name as an
+// abstract socket, which has no file and no permissions, so Socket would return with no file at the
+// path and leave nothing a test could find in its folder.
+//
+// What it costs when this fails: a consumer's test that plants "@name" checks a folder that holds no
+// socket, and on Linux a socket any process in the network namespace can reach outlives the call.
+func TestSocketRefusesAPathThatStartsWithAnAt(t *testing.T) {
+	// Serial: t.Chdir into the test's folder, so the relative path lands there.
+	dir := t.TempDir()
+	t.Chdir(dir)
+	r := record(t, func(tb testing.TB) {
+		tb.Helper()
+		Socket(tb, "@s")
+		tb.Error("Socket went on past a path that starts with '@'")
+	})
+	if !strings.Contains(r.failed, "@s starts with '@'") || strings.Contains(r.failed, "Socket went on") {
+		t.Errorf("Socket at @s failed with %q; want it refusing the path for its leading '@'", r.failed)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "@s")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the path after the refusal: %v; want nothing there", err)
+	}
+}
+
 // TestSocketFailsWhereAFolderOfThePathIsMissing: Socket at a path whose folder is not there fails
 // the test naming the path, and plants nothing.
 //
