@@ -464,27 +464,34 @@ func notTheHost() []string {
 func TestTheGateSaysWhyARunOfApidiffFailed(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "apidiff")
+	// The error a start of the missing program gives on this system, which the gate's line must hold
+	// whole: Windows looks the path up for an extension first and quotes it in its error.
+	notThere := exec.CommandContext(t.Context(), missing).Run() //nolint:gosec // G204: the test's own path, which is not there
+	if notThere == nil {
+		t.Fatalf("%s ran; want no program there", missing)
+	}
 	stopped, stop := context.WithCancelCause(t.Context())
 	stop(errors.New("the row's stop"))
 	for _, row := range []struct {
 		name string
 		ctx  context.Context //nolint:containedctx // each row's context, as the gate holds one
-		want []string        // what the gate's line for the run holds
+		bin  string          // the program the gate runs as apidiff
+		want string          // the gate's line for the run
 	}{
-		{name: "apidiff not there to start", ctx: t.Context(), want: []string{"api: apidiff for darwin: ", missing}},
-		{name: "the gate stopped", ctx: stopped, want: []string{"api: apidiff for darwin: ", context.Canceled.Error(), "(the gate was stopped: the row's stop)"}},
+		{name: "apidiff not there to start", ctx: t.Context(), bin: missing, want: "api: apidiff for darwin: " + notThere.Error()},
+		// A program that is there, so the run is stopped by the context and not by the path's lookup,
+		// which Windows makes before the context is read.
+		{name: "the gate stopped", ctx: stopped, bin: testkit.GitPath(t), want: "api: apidiff for darwin: " + context.Canceled.Error() + " (the gate was stopped: the row's stop)"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			g := &gate{ctx: row.ctx, out: &out, errOut: &out, bin: missing, tmp: t.TempDir()}
+			g := &gate{ctx: row.ctx, out: &out, errOut: &out, bin: row.bin, tmp: t.TempDir()}
 			if g.exportData(t.TempDir(), "darwin", "darwin.exp", nil) {
 				t.Fatalf("a run of an apidiff that cannot run passed; want it failed")
 			}
-			for _, want := range row.want {
-				if !strings.Contains(out.String(), want) {
-					t.Errorf("the gate wrote %q; want a line holding %q", out.String(), want)
-				}
+			if !slices.Contains(strings.Split(out.String(), "\n"), row.want) {
+				t.Errorf("the gate wrote %q; want the line %q", out.String(), row.want)
 			}
 		})
 	}
