@@ -18,7 +18,10 @@ type named struct {
 func (n named) Name() string { return n.name }
 
 // as is t under the test name name.
-func as(t *testing.T, name string) named { return named{&recorder{TB: t}, name} }
+func as(t *testing.T, name string) named {
+	t.Helper()
+	return named{&recorder{TB: t}, name}
+}
 
 // TestClaimFailsASecondLiveTestNamingTheFolderAndTheFirst: TestA claims a folder, written with a
 // separator at its end, and TestB, live beside it, claims the same folder written without one: TestB
@@ -76,8 +79,7 @@ func TestClaimFromParallelTestsLetsOneHoldAFolder(t *testing.T) {
 //
 // What it costs when this fails: a test that hands its own folder to its subtests fails, or a folder
 // stays held after its test ended, and a later test fails on a holder that is gone.
-func TestClaimLetsATestItsAncestorsAndItsSubtestsHoldOneFolder(t *testing.T) {
-	t.Parallel()
+func TestClaimLetsATestItsAncestorsAndItsSubtestsHoldOneFolder(t *testing.T) { //nolint:paralleltest // serial: its subtest ends before the test claims the folder the subtest held, and a parallel subtest would end after.
 	first, then, after := t.TempDir(), t.TempDir(), t.TempDir()
 	parent := &recorder{TB: t}
 	Claim(parent, first, first)

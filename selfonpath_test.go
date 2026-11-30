@@ -45,15 +45,14 @@ func lookIn(t *testing.T, path, name string) string {
 //
 // What it costs when this fails: a test that looks its program up on PATH runs the copy the person
 // installed, and passes or fails on what the machine holds.
-func TestSelfOnPathPutsTheTestBinaryFirstOnPathForTheTestsAndTheirChildren(t *testing.T) {
-	// serial: run clears the process's environment, which every test reads; its restore puts it back.
+func TestSelfOnPathPutsTheTestBinaryFirstOnPathForTheTestsAndTheirChildren(t *testing.T) { //nolint:paralleltest // serial: run clears the process's environment, which every test reads; its restore puts it back.
 	Links(t)
 	decoy := t.TempDir()
-	if err := os.WriteFile(filepath.Join(decoy, "tool"+exeSuffix), []byte("not the test binary"), 0o700); err != nil { //nolint:gosec // a program on the run's PATH that the test binary must come before
+	if err := os.WriteFile(filepath.Join(decoy, "tool"+exeSuffix), []byte("not the test binary"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	before, self := byName(os.Environ()), resolved(os.Executable())
-	start := append(os.Environ(), "PATH="+decoy+string(os.PathListSeparator)+os.Getenv("PATH"))
+	start := append(os.Environ(), "PATH="+decoy+string(os.PathListSeparator)+before["PATH"])
 	if got := lookIn(t, lookup(start, "PATH"), "tool"); got == self || !strings.HasPrefix(got, resolved(decoy, nil)) {
 		t.Fatalf("the run's PATH finds tool at %s, want the decoy in %s", got, decoy)
 	}
@@ -90,8 +89,7 @@ func TestSelfOnPathPutsTheTestBinaryFirstOnPathForTheTestsAndTheirChildren(t *te
 // What it costs when this fails: a name such as ../x plants a link to the test binary outside the
 // folder restore removes; a run where no link could be made runs its tests with the person's program
 // on PATH; or Build drops the option and says nothing.
-func TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses(t *testing.T) {
-	// serial: run clears the process's environment, which every test reads; its restore puts it back.
+func TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses(t *testing.T) { //nolint:paralleltest // serial: run clears the process's environment, which every test reads; its restore puts it back.
 	before := byName(os.Environ())
 	for _, n := range []string{"", ".", "..", filepath.Join("..", "x"), filepath.Join("a", "b"), filepath.Join(t.TempDir(), "x")} {
 		ran := false
@@ -116,7 +114,7 @@ func TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses(t *testi
 	if got := Build(".", SelfOnPath("x")).Run().Stderr; !strings.Contains(got, "Build was given SelfOnPath, an option of Main") {
 		t.Errorf("Build given SelfOnPath: %q, want its refusal naming it", got)
 	}
-	if r := record(t, func(tb testing.TB) { BuildAt(tb, "v0.0.0-planted", "./planted", SelfOnPath("x")) }); !strings.Contains(r.failed, "BuildAt was given SelfOnPath, an option of Main") {
+	if r := record(t, func(tb testing.TB) { tb.Helper(); BuildAt(tb, "v0.0.0-planted", "./planted", SelfOnPath("x")) }); !strings.Contains(r.failed, "BuildAt was given SelfOnPath, an option of Main") {
 		t.Errorf("BuildAt given SelfOnPath: %q, want its refusal naming it", r.failed)
 	}
 	if err := mainOnly("Isolate", []Option{SelfOnPath("x")}); err != nil {
