@@ -339,7 +339,11 @@ import (
 // (oneFileName, its doc and its blank line, reading each SelfOnPath name as given before Windows adds
 // .exe, which made ".." the plain file "...exe"). A follow-on under 1% of the module, every line traced
 // to that finding.
-const Ceiling = 9977
+//
+// Raised by 7 to 9984, by measure, for Socket's EXDEV fix: socket.go 7 (a path within SocketPathMax
+// has its socket made where it ends up, so only a longer one is renamed from os.TempDir, and that
+// rename's failure says both must be on one filesystem). 9984 is 4.6% over v0.10.0's 9545.
+const Ceiling = 9984
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
