@@ -107,7 +107,7 @@ func TestSocketHoldsNoListenerSoADialToItIsRefused(t *testing.T) {
 //
 // What it costs when this fails: a consumer's test that plants a socket in ShortDir's folder fails
 // on a host whose temporary folder and /tmp are two filesystems.
-func TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder(t *testing.T) {
+func TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder(t *testing.T) { //nolint:paralleltest // serial: it sets TMPDIR, TMP and TEMP with t.Setenv, which every os.TempDir reads.
 	path := filepath.Join(ShortDir(t), "s")
 	missing := filepath.Join(filepath.Dir(path), "missing")
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
