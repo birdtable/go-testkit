@@ -98,6 +98,30 @@ func TestSocketHoldsNoListenerSoADialToItIsRefused(t *testing.T) {
 	}
 }
 
+// TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder: Socket at a path within
+// SocketPathMax, as ShortDir's is, makes the socket at that path and never in os.TempDir, so it
+// plants one with the system's temporary folder (TMPDIR, TMP and TEMP) naming a folder that is not
+// there. Before, it made every socket under os.TempDir and renamed it to the path, which fails with
+// EXDEV where the two are on two filesystems, as a TMPDIR off a tmpfs /tmp is on Linux. A folder
+// that is not there fails that way on every system, so no second filesystem is needed to show it.
+//
+// What it costs when this fails: a consumer's test that plants a socket in ShortDir's folder fails
+// on a host whose temporary folder and /tmp are two filesystems.
+func TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder(t *testing.T) { //nolint:paralleltest // serial: it sets TMPDIR, TMP and TEMP with t.Setenv, which every os.TempDir reads.
+	path := filepath.Join(ShortDir(t), "s")
+	missing := filepath.Join(filepath.Dir(path), "missing")
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, missing)
+	}
+	if got := os.TempDir(); got != missing {
+		t.Fatalf("os.TempDir is %s with the temporary folder set; want %s", got, missing)
+	}
+	Socket(t, path)
+	if fi, err := os.Lstat(path); err != nil || fi.Mode().Type() != fs.ModeSocket {
+		t.Errorf("os.Lstat of the plant: %v, %v; want a socket", modeOrNone(fi), err)
+	}
+}
+
 // TestSocketFailsWhereAFolderOfThePathIsMissing: Socket at a path whose folder is not there fails
 // the test naming the path, and plants nothing.
 //
