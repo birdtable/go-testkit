@@ -28,9 +28,6 @@ import (
 // folder holding it cannot be removed and fails the consumer's test on Windows.
 func TestSocketPlantsAFileThatIsNotRegularWhoseReadFailsAndThatLeavesWithTheTest(t *testing.T) { //nolint:paralleltest // serial: it sets TMPDIR, TMP and TEMP with t.Setenv, which every os.TempDir reads.
 	short := ShortDir(t)
-	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
-		t.Setenv(name, short)
-	}
 	folder := filepath.Join(short, strings.Repeat("f", 100))
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
@@ -162,7 +159,7 @@ func TestSocketRefusesAPathThatStartsWithAnAt(t *testing.T) {
 // and the test goes on to check a file that is not there.
 func TestSocketFailsWhereAFolderOfThePathIsMissing(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(ShortDir(t), "missing", "socket")
+	path := filepath.Join(t.TempDir(), "missing", "socket")
 	r := record(t, func(tb testing.TB) {
 		tb.Helper()
 		Socket(tb, path)
