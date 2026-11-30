@@ -5,11 +5,13 @@ version: "3"
 # (deps:), each member with a timeout: on its cmds line, never under a minute
 # and at least three times the member's measured time, so a first run that builds the
 # pinned tool fits too. A member waits only for one it needs; none of these needs
-# another, so none waits. Each tier's budget step is gate/budget.sh, which has hatch budget
-# hold it to its budget in budgets.yaml: the commit and release tiers by their elapsed seconds,
-# the push tier by its members' CPU time. hatch is pinned in tools/hatch.mod and called through
-# go tool, as test calls hatch tests. The tiers are go-proc's, which
-# testkit's code came from.
+# another, so none waits. The commit and release tiers' budget step is gate/budget.sh, which has
+# hatch budget hold each to its elapsed seconds in budgets.yaml. hatch is pinned in tools/hatch.mod
+# and called through go tool, as test calls hatch tests. The tiers are go-proc's, which
+# testkit's code came from. The push tier is hatch leak alone, with no test and no budget:
+# the tests and the checks of task ci run in CI, .github/workflows/test.yml, on every pull request:
+# the tests on Linux, macOS and Windows, and task ci on Linux and Windows, whose members read each
+# system's files.
 #
 # CGO_ENABLED is written in front of each command that builds or tests, 0 for vet,
 # build and lint and 1 for the race test, because a value in the shell beats one in
@@ -17,9 +19,8 @@ version: "3"
 # gives it: the tests start the race-built test binary as their helpers, and each
 # helper's exit would otherwise be held a second.
 #
-# The push tier runs the tests with -short: a row that waits out a real deadline skips
-# there with a message that begins "release tier: ", and runs in the release tier's
-# task test, the whole suite with no skip.
+# A test row that waits out a real deadline skips under -short with a message that begins
+# "release tier: "; no tier runs -short, and task test, CI's go test and the release tier run it.
 
 env:
   GOWORK: "off"
@@ -99,7 +100,7 @@ tasks:
         timeout: 5m
 
   # lint holds the root and the module taskfile, each for the three systems and MORE_SYSTEMS, all at once:
-  # taskfile's lints ran one after another in a member of their own, which made it the push tier's
+  # taskfile's lints ran one after another in a member of their own, which made it the tier's
   # longest member but the tests. The lint is built once, for this host, as go tool with
   # GOOS set would build it for that system; taskfile/ finds the root's .golangci.yml above it.
   lint:
@@ -178,7 +179,7 @@ tasks:
         timeout: 2m
 
   # api is the API gate of the root module, cmd/apigate's: the systems alike, the breaks since the last
-  # tag and the marks, as a library runs it. It runs in the push tier and the
+  # tag and the marks, as a library runs it. It runs in task ci and the
   # release tier, as contain-api and taskfile-api do.
   api:
     desc: the root's three systems differ as api/systems.txt says, the breaks since the last tag are api/breaks/<version>.txt's, and api/marks.txt names what is there
@@ -187,7 +188,7 @@ tasks:
         timeout: 2m
 
   # size is go-proc's task size for testkit: Go counts the lines, so the member is one go run line.
-  # It runs in the commit tier, and in the push and release tiers, so a pull request past the
+  # It runs in the commit tier, task ci and the release tier, so a pull request past the
   # ceiling fails at its own head and a tag is held to it.
   size:
     desc: print the non-test Go lines of each module outside internal/ and their total, and fail with the total above internal/cmd/measure's Ceiling
@@ -212,44 +213,12 @@ tasks:
   # run, tree and all, at its --timeout. go test's own -timeout is under hatch's and hatch's under
   # the member's, so a test that hangs is reported by go test, with every goroutine's stack, before
   # either kills the run. hatch counts leaf tests only, so a parent that calls t.Skip after its
-  # subtests passed is not red here; testkit has none. test-short keeps its own judge: hatch has no
-  # rule for a skip that says it runs in the release tier.
+  # subtests passed is not red here; testkit has none.
   test:
     desc: the whole suite with the race detector, shuffled, and no skip, judged by hatch tests; the release tier's
     cmds:
       - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 8m ./...
         timeout: 10m
-
-  # test-short is the push tier's suite: -race and -short, with neither -count=1 nor -shuffle,
-  # either of which keeps go test from its cache, so a package whose test binary and the files
-  # and variables its tests read are unchanged is not run again. task test,
-  # the release tier's, runs every package every time, shuffled. Its json goes to the system's
-  # temporary folder, named by the shell's pid, never into the module: a file the run writes there
-  # while the tests read the module's tree changes what they read, and go test then runs their
-  # packages again every time. test-short skips only a row that says it runs in the release
-  # tier. Each skipped test is matched with its own output, by package and name, and a skip
-  # whose output holds no line beginning "release tier: " fails the run, as any skip fails
-  # task test.
-  test-short:
-    desc: the suite with the race detector and -short, from the test cache where nothing changed; a skip passes only if it says it runs in the release tier
-    cmds:
-      - cmd: |
-          f="${TMPDIR:-${TEMP:-/tmp}}/testkit-test-short-$$.json"
-          GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/gotestsum.mod gotestsum --format testname --jsonfile "$f" -- -race -short ./... || { rm -f "$f"; exit 1; }
-          unmarked=$(awk '
-            match($0, /"Package":"[^"]*","Test":"[^"]*"/) {
-              key = substr($0, RSTART, RLENGTH)
-              if ($0 ~ /"Action":"skip"/) skipped[key] = 1
-              if ($0 ~ /"Action":"output"/ && $0 ~ /"Output":"    [^"]*_test\.go:[0-9]+: release tier: /) marked[key] = 1
-            }
-            END { for (k in skipped) if (!(k in marked)) print k }' "$f")
-          rm -f "$f"
-          if [ -n "$unmarked" ]; then
-            echo "a test skipped that does not say it runs in the release tier; a skip is a failure here:"
-            echo "$unmarked"
-            exit 1
-          fi
-        timeout: 5m
 
   # gitleaks git passes, having scanned 0 commits, where git reads no history:
   # a tree taken from a tarball, or a .git it may not read. So secrets asks git
@@ -294,22 +263,6 @@ tasks:
         timeout: 2m
       - cmd: go mod tidy -diff
         timeout: 2m
-
-  # mod is the push tier's vuln and verify: both run where go.mod or go.sum differ from the
-  # commit this branch shares with origin/main, or where git names no such commit, and otherwise
-  # wait for the release tier, which runs both every time. git diff reads
-  # the working tree, so an edit not yet committed counts as a change.
-  mod:
-    desc: vuln and verify, where go.mod or go.sum differ from main's; otherwise the release tier runs them
-    cmds:
-      - cmd: |
-          base=$(git merge-base HEAD origin/main 2>/dev/null) || base=""
-          if [ -n "$base" ] && git diff --quiet "$base" -- go.mod go.sum; then
-            echo "mod: go.mod and go.sum are as at $base, so vuln and verify run in the release tier"
-            exit 0
-          fi
-          {{.TOOL}}/task.mod task vuln verify
-        timeout: 10m
 
   # The root takes no module, so go-licenses has only the root's own licence to read; the row is
   # here so the first module a sub-module of this repo takes is read by the tier that ships it.
@@ -420,17 +373,6 @@ tasks:
           GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 "$bin" tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 8m ./...
         timeout: 10m
 
-  # contain-test-short is the push tier's: contain holds no row that waits out a deadline, so -short
-  # skips nothing, and any skip is red, as in contain-test.
-  contain-test-short:
-    desc: contain's suite with the race detector and -short, judged by hatch tests
-    cmds:
-      - cmd: |
-          bin=$(go tool -modfile=tools/hatch.mod -n hatch) || exit 1
-          {{.CONTAIN_WORK}}
-          GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 "$bin" tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -race -short -timeout 3m ./...
-        timeout: 5m
-
   contain-vuln:
     desc: govulncheck over contain and what it takes
     cmds:
@@ -475,20 +417,6 @@ tasks:
           go run github.com/birdtable/go-testkit/cmd/apigate
         timeout: 2m
 
-  # contain-mod is the push tier's contain-vuln, run where contain/go.mod or contain/go.sum differ from
-  # the commit this branch shares with origin/main, or where git names none, as mod is the root's.
-  contain-mod:
-    desc: contain-vuln, where contain's go.mod or go.sum differ from main's; otherwise the release tier runs it
-    cmds:
-      - cmd: |
-          base=$(git merge-base HEAD origin/main 2>/dev/null) || base=""
-          if [ -n "$base" ] && git diff --quiet "$base" -- contain/go.mod contain/go.sum; then
-            echo "contain-mod: contain's go.mod and go.sum are as at $base, so contain-vuln runs in the release tier"
-            exit 0
-          fi
-          {{.TOOL}}/task.mod task contain-vuln
-        timeout: 10m
-
   # The taskfile members are the root's members for the module taskfile, run in taskfile/. taskfile
   # requires no version of the root, so a member needs no workspace file: each is one go command, or
   # one pinned tool, for each system by go-task's for:. Its own tests read this Taskfile.yml and its
@@ -531,15 +459,6 @@ tasks:
       - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 3m ./...
         timeout: 5m
 
-  # taskfile-test-short is the push tier's: taskfile holds no row that waits out a deadline, so -short
-  # skips nothing, and any skip is red, as in taskfile-test.
-  taskfile-test-short:
-    desc: taskfile's suite with the race detector and -short, judged by hatch tests
-    dir: taskfile
-    cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -race -short -timeout 3m ./...
-        timeout: 5m
-
   taskfile-vuln:
     desc: govulncheck over taskfile and what it takes
     dir: taskfile
@@ -572,20 +491,6 @@ tasks:
       - cmd: go run ./cmd/apigate -dir taskfile
         timeout: 2m
 
-  # taskfile-mod is the push tier's taskfile-vuln and taskfile-verify, run where taskfile/go.mod or
-  # taskfile/go.sum differ from the commit this branch shares with origin/main, or where git names none.
-  taskfile-mod:
-    desc: taskfile-vuln and taskfile-verify, where taskfile's go.mod or go.sum differ from main's; otherwise the release tier runs them
-    cmds:
-      - cmd: |
-          base=$(git merge-base HEAD origin/main 2>/dev/null) || base=""
-          if [ -n "$base" ] && git diff --quiet "$base" -- taskfile/go.mod taskfile/go.sum; then
-            echo "taskfile-mod: taskfile's go.mod and go.sum are as at $base, so taskfile-vuln and taskfile-verify run in the release tier"
-            exit 0
-          fi
-          {{.TOOL}}/task.mod task taskfile-vuln taskfile-verify
-        timeout: 10m
-
   # Each tier's budget step is gate/budget.sh, its tier and step set here in literal words, as its
   # comment says why: no start, load or tier rides a Task var, which the caller's environment would
   # set over the tier's own. pre-commit and release start and end with it, and keep the start per
@@ -605,23 +510,29 @@ tasks:
     internal: true
     deps: [fmt, vet, lint, workflows, secrets-staged, graph, size, example, taskfile-check]
 
-  # The push tier is one budget step, cpu: hatch budget --cpu runs task pre-push-members in a tree of
-  # its own and judges it by that tree's CPU time. A command line can start only a task that is not
-  # internal, so pre-push-members is public; run alone it is no claim of done. The step's timeout is
-  # above hatch's hang guard, ten times the 26 s wall row, so hatch, not go-task, names a hang.
+  # The push tier is the leak tier, hatch leak of tools/hatch.mod, as hooks/pre-push runs it: what
+  # leaves, and no test. Run here, outside the hook, it reads HEAD against its merge base with
+  # origin/main: a change under hooks/ (HATCH_ALLOW_HOOKS=1 lets it through, named), the public-text
+  # patterns and the private-names list GRAGAS_NAMES_FILE names over what the range adds, gitleaks
+  # over its commits, and go build and go vet of the packages it changes. It has no budget row.
   pre-push:
-    desc: the tier a push runs, and the only claim of done
+    desc: the leak tier a push runs, and no test; the tests and every other check run in CI (task ci there)
     cmds:
-      - cmd: tier=pre-push; step=cpu; . ./gate/budget.sh
-        silent: true
-        timeout: 5m
+      - cmd: '{{.TOOL}}/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE'
+        timeout: 10m
 
-  pre-push-members:
-    desc: the push tier's members, which its budget step runs under hatch; alone, no claim of done
-    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test-short, secrets, mod, contain-vet, contain-build, contain-lint, contain-deps, contain-test-short, contain-mod, contain-api, taskfile-vet, taskfile-build, taskfile-test-short, taskfile-mod, taskfile-api]
+  # ci is what .github/workflows/test.yml runs on Linux and Windows on every pull request, beside
+  # its own go test (with the race detector, shuffled, with no skip, as task test, on Linux, macOS
+  # and Windows) and govulncheck jobs: the release tier's members but the tests, vuln and
+  # secrets-staged, which needs a staged change. Each member that reads a system's files sets GOOS
+  # for linux, darwin and windows itself, so one host checks all three; the run on Windows is where
+  # the Taskfile and its tools run as a Windows contributor runs them. Run with --output=prefixed,
+  # each line is named by its member.
+  ci:
+    desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
+    deps: [fmt, vet, lint, workflows, build, graph, api, size, secrets, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-verify, taskfile-licenses, taskfile-api]
 
-  # The release tier takes the push tier's members, with task test, the whole suite, in
-  # place of test-short, and vuln and verify every time in place of mod.
+  # The release tier: every check, the whole suite included, with vuln and verify every time.
   release:
     desc: the tier a release runs
     cmds:
