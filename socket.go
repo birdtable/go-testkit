@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -23,11 +24,15 @@ import (
 // its own under os.TempDir and renamed to path, which must then be on os.TempDir's volume, as
 // t.TempDir is; where it is not, t fails saying so. The socket's path in that folder may not pass
 // SocketPathMax: where os.TempDir is too long for it, t fails naming the limit, before any socket is
-// made. t's cleanup removes the plant, so the folder holding it can be
-// removed once t ends. Something already at path, a folder of path's that is missing, or a socket
+// made. A path whose first byte is '@' fails t on every system, before anything is made: Linux binds
+// such a name as an abstract socket, which has no file and no permissions. t's cleanup removes the
+// plant, so the folder holding it can be removed once t ends. Something already at path, a folder of path's that is missing, or a socket
 // the system will not make fails t.
 func Socket(t testing.TB, path string) {
 	t.Helper()
+	if strings.HasPrefix(path, "@") {
+		t.Fatalf("testkit: Socket: %s starts with '@', which Linux binds as an abstract socket, with no file and no permissions: give it a folder, as ./%s", path, path)
+	}
 	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("testkit: Socket: something is at %s already, or it cannot be read (%v)", path, err)
 	}

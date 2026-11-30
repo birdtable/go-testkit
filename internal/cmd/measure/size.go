@@ -343,7 +343,10 @@ import (
 // Raised by 7 to 9984, by measure, for Socket's EXDEV fix: socket.go 7 (a path within SocketPathMax
 // has its socket made where it ends up, so only a longer one is renamed from os.TempDir, and that
 // rename's failure says both must be on one filesystem). 9984 is 4.6% over v0.10.0's 9545.
-const Ceiling = 9984
+//
+// Raised by 5 to 9989, by measure, for that fix's review: socket.go 5 (a path whose first byte is
+// '@' is refused, as Linux would bind it as an abstract socket). 9989 is 4.7% over v0.10.0's 9545.
+const Ceiling = 9989
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
