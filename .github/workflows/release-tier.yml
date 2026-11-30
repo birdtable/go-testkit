@@ -28,7 +28,9 @@ jobs:
         # One macOS job: the organization's repositories share five hosted macOS jobs at once.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # About three times the slowest job of the first green run, windows-latest's 12m35s: the cap
+    # that holds a hosted runner, which has no budget row in budgets.yaml.
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
