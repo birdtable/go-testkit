@@ -17,16 +17,43 @@ import (
 )
 
 // gitIn runs the host's git with args in dir, in the clean environment and as a fixed author, and is
-// what it prints, less its last newline; a failure fails t.
+// what it prints, less its last newline; a failure fails t. It turns off git's auto maintenance, which
+// a commit otherwise starts and git 2.47 and later runs detached, so no git writes beneath .git after
+// gitIn returns.
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), GitPath(t), append([]string{"-c", "user.name=testkit", "-c", "user.email=testkit@example.invalid", "-c", "init.defaultBranch=main"}, args...)...) //nolint:gosec // G204: the host's git, with each caller's fixed arguments
+	cmd := exec.CommandContext(t.Context(), GitPath(t), append([]string{"-c", "user.name=testkit", "-c", "user.email=testkit@example.invalid", "-c", "init.defaultBranch=main", "-c", "maintenance.auto=false"}, args...)...) //nolint:gosec // G204: the host's git, with each caller's fixed arguments
 	cmd.Dir, cmd.Env = dir, Clean(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 	return strings.TrimSuffix(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
+}
+
+// TestGitInRunsNoMaintenanceAfterACommit: a repository that asks for git's auto maintenance in the
+// foreground at every commit, a commit-graph write each time, has no commit-graph after a commit
+// gitIn makes, as gitIn turns maintenance.auto off.
+//
+// What it costs when this fails: each commit a test makes starts git maintenance run --auto, which
+// git 2.47 and later runs detached, so it writes beneath .git (objects/maintenance.lock among others)
+// while the test reads it: gitState's walk finds the lock and then cannot lstat it, or a .git held
+// unchanged changes, red on some runs and not others.
+func TestGitInRunsNoMaintenanceAfterACommit(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	gitIn(t, repo, "init", "-q")
+	for _, kv := range [][2]string{{"maintenance.autoDetach", "false"}, {"maintenance.commit-graph.enabled", "true"}, {"maintenance.commit-graph.auto", "-1"}} {
+		gitIn(t, repo, "config", kv[0], kv[1])
+	}
+	writeTree(t, repo, map[string]string{"a": "a\n"})
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "commit", "-q", "-m", "a")
+	for _, name := range []string{"commit-graph", "commit-graphs"} {
+		if _, err := os.Lstat(filepath.Join(repo, ".git", "objects", "info", name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("objects/info/%s after gitIn's commit: %v, want none, as no maintenance ran", name, err)
+		}
+	}
 }
 
 // writeTree writes each file of files, by its slash-separated path, beneath dir, with its folders.
