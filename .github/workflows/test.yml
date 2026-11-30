@@ -5,7 +5,8 @@
 # which tests nothing, so a pull request lands on these runs and a review. The test job is the one
 # that needs a Mac, so it is the run's one macOS job: the organization's repositories share five
 # macOS jobs at once, and a job that waits for one can wait out its timeout. govulncheck and task ci
-# read the code built for a system by GOOS, so they run on Linux, for darwin and windows too. It
+# read the code built for a system by GOOS, so they run on Linux, for darwin and windows too, and
+# task ci on Windows as well, where the Taskfile and its tools run as on a Windows machine. It
 # holds no secret, and its token reads the
 # repository's contents alone. Every module is fetched by go's defaults, through the public Go module
 # proxy, as a program that imports go-testkit fetches them, and nothing is kept in the Actions cache.
@@ -213,11 +214,17 @@ jobs:
   # (the API gate runs apidiff for each), so one run on Linux checks all three, and GOOS is not set
   # around task ci, which would build task and each pinned tool for a system the runner cannot run.
   # The module sets the licences read are the same on all three, and none of the modules has a cgo
-  # file for darwin or windows. --output=prefixed names each line by its member, so the log names
-  # every check it ran, and --concurrency keeps the members on a three-core runner from running all
-  # at once.
+  # file for darwin or windows. It runs on Windows too, which no GOOS on Linux stands for: there the
+  # Taskfile's commands and the pinned tools run as a Windows contributor runs them. It does not run
+  # on macOS, whose hosted runners are few: the test job is the run's one macOS job.
+  # --output=prefixed names each line by its member, so the log names every check it ran, and
+  # --concurrency keeps the members on a three-core runner from running all at once.
   checks:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
       run:

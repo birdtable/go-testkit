@@ -29,7 +29,7 @@ What runs where:
 - **CI** (`.github/workflows/test.yml`) runs on every pull request: go vet and go test with the race
   detector, shuffled, with no skip, in each of the three modules, on Linux, macOS and Windows;
   govulncheck over each, on Linux with `GOOS` set for linux, darwin and windows; and `task ci` on
-  Linux, whose members set `GOOS` for each system themselves: gofmt, vet and build for every system
+  Linux and Windows, whose members set `GOOS` for each system themselves: gofmt, vet and build for every system
   with aix, illumos and solaris, golangci-lint, actionlint, the module graph, the API gate, the size
   ceiling, gitleaks over the history, go mod verify and tidy, the licences, and a parse of every
   `.changes/unreleased` entry, for each module. The test job is the one macOS job, as the hosted

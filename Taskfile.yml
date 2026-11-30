@@ -10,7 +10,8 @@ version: "3"
 # and called through go tool, as test calls hatch tests. The tiers are go-proc's, which
 # testkit's code came from. The push tier is hatch leak alone, with no test and no budget:
 # the tests and the checks of task ci run in CI, .github/workflows/test.yml, on every pull request:
-# the tests on Linux, macOS and Windows, and task ci on Linux, whose members read each system's files.
+# the tests on Linux, macOS and Windows, and task ci on Linux and Windows, whose members read each
+# system's files.
 #
 # CGO_ENABLED is written in front of each command that builds or tests, 0 for vet,
 # build and lint and 1 for the race test, because a value in the shell beats one in
@@ -520,11 +521,13 @@ tasks:
       - cmd: '{{.TOOL}}/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE'
         timeout: 10m
 
-  # ci is what .github/workflows/test.yml runs on Linux on every pull request, beside its own go test
-  # (with the race detector, shuffled, with no skip, as task test, on Linux, macOS and Windows) and
-  # govulncheck jobs: the release tier's members but the tests, vuln and secrets-staged, which needs
-  # a staged change. Each member that reads a system's files sets GOOS for linux, darwin and windows
-  # itself, so one host checks all three. Run with --output=prefixed, each line is named by its member.
+  # ci is what .github/workflows/test.yml runs on Linux and Windows on every pull request, beside
+  # its own go test (with the race detector, shuffled, with no skip, as task test, on Linux, macOS
+  # and Windows) and govulncheck jobs: the release tier's members but the tests, vuln and
+  # secrets-staged, which needs a staged change. Each member that reads a system's files sets GOOS
+  # for linux, darwin and windows itself, so one host checks all three; the run on Windows is where
+  # the Taskfile and its tools run as a Windows contributor runs them. Run with --output=prefixed,
+  # each line is named by its member.
   ci:
     desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
     deps: [fmt, vet, lint, workflows, build, graph, api, size, secrets, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-verify, taskfile-licenses, taskfile-api]
