@@ -100,6 +100,11 @@ jobs:
           }
           "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
       # The release tier as the Taskfile spells it, every member of it; --output=prefixed names each
-      # line of the log by its member.
+      # line of the log by its member. The tier's members are one list of deps, so task would start
+      # all of them at once. On a hosted runner, with empty caches, they then compiled side by side,
+      # and members ran past their own time limits, which are sized for the tier's own host with
+      # warm caches. --concurrency 3 runs three members at a time, as test.yml's checks job runs
+      # task ci. A member's limit starts when the member starts, so a member waiting its turn is not
+      # charged for the wait. No limit is raised and no member is left out.
       - name: task release
-        run: go tool -modfile=tools/task.mod task --output=prefixed release
+        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 release
