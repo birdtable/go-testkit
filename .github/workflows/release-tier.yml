@@ -101,6 +101,26 @@ jobs:
             $folders += $at
           }
           "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
+      # As test.yml's checks job: the tier's members each have a time limit sized for a warm cache,
+      # and go-task starts them in no fixed order, so a member that meets a cold cache beside the
+      # lint members, which run a dozen golangci-lint processes each, runs out of time. This step
+      # does that first build once, outside every member's limit: each module's dependencies, each
+      # pinned tool (tools/<name>.mod is named after its tool), and the standard library for each
+      # system the members read. Nothing is kept between runs: the caches are this job's own. shell
+      # is bash on Windows too, as the job's default says, named here because the loops are bash's.
+      - name: warm the module and build caches
+        shell: bash
+        run: |
+          go mod download
+          (cd contain && go mod download)
+          (cd taskfile && go mod download)
+          for m in tools/*.mod; do
+            t=$(basename "$m" .mod)
+            go tool -modfile="$m" -n "$t" > /dev/null
+          done
+          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le; do
+            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
+          done
       # The release tier as the Taskfile spells it, every member of it; --output=prefixed names each
       # line of the log by its member. The tier's members are one list of deps, so task would start
       # all of them at once. On a hosted runner, with empty caches, they then compiled side by side,
