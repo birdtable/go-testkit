@@ -8,7 +8,10 @@ import (
 
 // NoLinks is the one message of every test skipped for a link: the system refuses this account a
 // symbolic link, as Windows does with Developer Mode off, so the test is not measured there and says so.
-const NoLinks = "not measured: this system refuses this account a symbolic link (on Windows, Developer Mode is off), and this test plants one"
+const NoLinks = "not measured: " + refusesLinks + ", and this test plants one"
+
+// refusesLinks names a system that refuses this account a symbolic link, in NoLinks' words.
+const refusesLinks = "this system refuses this account a symbolic link (on Windows, Developer Mode is off)"
 
 // Links skips t with NoLinks on a system that refuses this account a symbolic link. A test whose every
 // case plants a link calls it before its subtests, since a parent whose subtests all skip is reported
