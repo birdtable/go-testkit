@@ -5,10 +5,6 @@
 name: release-tier
 
 on:
-  # Registers this workflow from its branch, so it can be dispatched there before it is on main.
-  # The job is skipped on a push: no runner is taken. The next commit removes this trigger.
-  push:
-    branches: [114-release-tier]
   workflow_dispatch:
     inputs:
       sha:
@@ -32,7 +28,6 @@ jobs:
         # One macOS job: the organization's repositories share five hosted macOS jobs at once.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 30
     defaults:
       run:
