@@ -19,14 +19,14 @@ func SelfOnPath(name string) Option {
 }
 
 // selfOnPath makes the folder bin, links the running test binary there by link under each of names,
-// and then puts bin first on PATH; with no names it does nothing. Each name is read as the file it
-// makes: one that is not a file of bin's own is refused before any link is made.
+// and then puts bin first on PATH; with no names it does nothing. Each name is read as given and as
+// the file it makes: one that is not one file name either way is refused before any link is made.
 func selfOnPath(bin string, names []string, link func(target, link string) error) error {
 	if len(names) == 0 {
 		return nil
 	}
 	for _, n := range names {
-		if f := n + exeSuffix; n == "" || n == "." || !filepath.IsLocal(f) || filepath.Dir(filepath.Join(bin, f)) != bin {
+		if !oneFileName(n) || !oneFileName(n+exeSuffix) {
 			return fmt.Errorf("SelfOnPath was given %q, which is not one file name, so the test binary was put on PATH under no name", n)
 		}
 	}
@@ -51,4 +51,11 @@ func selfOnPath(bin string, names []string, link func(target, link string) error
 		path += string(os.PathListSeparator) + old
 	}
 	return os.Setenv("PATH", path)
+}
+
+// oneFileName says whether n names one file in the folder it is joined to: not empty, ".", "..",
+// a path that leaves the folder, a name the system reserves, or one holding a separator. It reads n
+// as given, so a suffix added after cannot make ".." one file name, as "...exe" is.
+func oneFileName(n string) bool {
+	return n != "." && filepath.IsLocal(n) && filepath.Base(n) == n
 }

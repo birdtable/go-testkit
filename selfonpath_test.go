@@ -83,7 +83,7 @@ func TestSelfOnPathPutsTheTestBinaryFirstOnPathForTheTestsAndTheirChildren(t *te
 
 // TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses: run given SelfOnPath with a
 // name that is not one file name fails, naming it, before any test runs, and puts the environment
-// back; a link the system refuses is an error naming the link and the system in NoLinks' words, and
+// back, each such name refused as given, before any suffix, on every system; a link the system refuses is an error naming the link and the system in NoLinks' words, and
 // PATH is as it was. Build and BuildAt refuse SelfOnPath, naming it, and Isolate takes it.
 //
 // What it costs when this fails: a name such as ../x plants a link to the test binary outside the
@@ -100,6 +100,12 @@ func TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses(t *testi
 		if after := byName(os.Environ()); !maps.Equal(after, before) {
 			t.Errorf("after a refused SelfOnPath(%q) the environment is\n%v\nwant\n%v", n, after, before)
 		}
+		if oneFileName(n) {
+			t.Errorf("oneFileName(%q) is true; want it refused as given, as no suffix added after can make it one file", n)
+		}
+	}
+	if !oneFileName("tool") || !oneFileName("...exe") {
+		t.Errorf("oneFileName refused tool or ...exe, each one file name")
 	}
 	bin := filepath.Join(t.TempDir(), "bin")
 	err := selfOnPath(bin, []string{"tool"}, func(string, string) error { return errors.New("planted refusal") })
