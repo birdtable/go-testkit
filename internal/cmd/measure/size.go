@@ -318,7 +318,13 @@ import (
 // longer for its environment (1), the gate's environ field and its blank line (2), withoutVars with
 // its doc (9), and find's call of git rev-parse --local-env-vars, its stop and the filter (8). Read
 // for removable code: git names its own variables, so the gate keeps no list of them.
-const Ceiling = 9574
+//
+// Raised by 117 to 9691, by measure, for Claim and SelfOnPath, each a new name its issue wrote, the
+// rise approved before the push: claim.go 53 (Claim, the table of holds with its lock, related and
+// release), selfonpath.go 54 (SelfOnPath, and selfOnPath's check of each name as the file it makes,
+// its folder, its links and PATH), testkit.go 7 (conf's field, mainOnly's case beside RerunEnv's and
+// isolate's call) and link.go 3 (NoLinks' words as one constant, which the refused link names).
+const Ceiling = 9691
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
