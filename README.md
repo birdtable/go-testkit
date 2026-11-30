@@ -118,6 +118,12 @@ tool := fake.Program(t, t.TempDir(), "tool", fake.PrintArgs(), fake.Exit(3))
 Run `tool` as you would the real thing. It prints its arguments and exits 3, and no shell reads it.
 A product adds steps of its own through `fake.Custom` and `fake.From`.
 
+A stand-in never outlives its test. It ends when the test process that placed it ends, a killed one
+among them, and at the latest at the test's deadline or 10 minutes after it starts, which
+`fake.Within` sets. Either end gives code 125 and a stderr line that starts `fake: ended:`, so a test
+tells it from the step's own exit. Where the test process cannot be watched (Linux before 5.3, or
+another pid namespace), the limit alone ends it.
+
 ## No network
 
 `testkit.NoNetwork()` holds the test process, and every process it starts, to loopback:

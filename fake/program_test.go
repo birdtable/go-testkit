@@ -354,7 +354,7 @@ func TestAStepThatCannotBeDoneEndsTheStandInWith125(t *testing.T) {
 		{name: "steps of another build", steps: func(string) []Step { return []Step{Out("not reached\n")} },
 			spoil: func(t *testing.T, _, path string) {
 				t.Helper()
-				if err := os.WriteFile(stepsFile(path), []byte(`[{"op":"out","text":"x"},{"op":"shell"}]`), 0o600); err != nil {
+				if err := os.WriteFile(stepsFile(path), []byte(steps(`[{"op":"out","text":"x"},{"op":"shell"}]`)), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}, says: "fake: its steps in "},
@@ -392,7 +392,7 @@ func TestAStandInStartedThroughALinkFindsItsOwnSteps(t *testing.T) {
 	other := t.TempDir()
 	link := filepath.Join(other, filepath.Base(path))
 	testkit.Link(t, path, link)
-	if err := os.WriteFile(stepsFile(link), []byte(`[{"op":"out","text":"the link's\n"}]`), 0o600); err != nil {
+	if err := os.WriteFile(stepsFile(link), []byte(steps(`[{"op":"out","text":"the link's\n"}]`)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	want(t, start(t, link, other, "", nil), 0, "its own steps\n", "")

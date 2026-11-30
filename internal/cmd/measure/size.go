@@ -319,17 +319,27 @@ import (
 // its doc (9), and find's call of git rev-parse --local-env-vars, its stop and the filter (8). Read
 // for removable code: git names its own variables, so the gate keeps no list of them.
 //
-// Raised by 117 to 9691, by measure, for Claim and SelfOnPath, each a new name its issue wrote, the
+// Raised by 279 to 9853, by measure, for fake's stand-ins ending with the test process that placed
+// them and at a limit: fake.go 65, the package doc's paragraph on the two ends, the steps file's
+// struct with its doc, the Builder's limit, both Withins and the file Program writes, each with its
+// doc, and Program's refusal of a Within of 0 or less; main.go 25, parse reading the file and
+// refusing one with no test process or no limit, Main's lock and quit; end.go 36, the guard and the
+// earlier of the limit and the deadline; and the watch of the test process, one file to a family of
+// systems: kqueue 39, Linux's pidfd 56 with pidfd_open's number in three files by table 19, Windows'
+// process wait 29, and the rest's none 10. Read for removable code: Go's syscall package names no
+// pidfd_open, and the module takes no golang.org/x/sys, so the numbers are the module's own.
+//
+// Raised by 117 to 9970, by measure, for Claim and SelfOnPath, each a new name its issue wrote, the
 // rise approved before the push: claim.go 53 (Claim, the table of holds with its lock, related and
 // release), selfonpath.go 54 (SelfOnPath, and selfOnPath's check of each name as the file it makes,
 // its folder, its links and PATH), testkit.go 7 (conf's field, mainOnly's case beside RerunEnv's and
 // isolate's call) and link.go 3 (NoLinks' words as one constant, which the refused link names).
 //
-// Raised by 7 to 9698, by measure, for the review's item 1 on that change: selfonpath.go 7
+// Raised by 7 to 9977, by measure, for the review's item 1 on that change: selfonpath.go 7
 // (oneFileName, its doc and its blank line, reading each SelfOnPath name as given before Windows adds
 // .exe, which made ".." the plain file "...exe"). A follow-on under 1% of the module, every line traced
 // to that finding.
-const Ceiling = 9698
+const Ceiling = 9977
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
