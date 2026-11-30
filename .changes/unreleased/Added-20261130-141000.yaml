@@ -1,3 +1,0 @@
-kind: Added
-body: 'testkit: `Claim(t, dirs...)` claims each folder, by its cleaned path, for the test until it ends, and fails the test with `t.Errorf`, naming the folder and the other test, when a live test of the binary that is not the test, an ancestor or a subtest of it already holds one. It catches two parallel cases handed one folder, which pass or fail by which ran first. It is safe to call from parallel tests.'
-time: 2026-11-30T14:10:00.000000+00:00
