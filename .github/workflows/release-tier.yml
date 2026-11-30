@@ -1,0 +1,105 @@
+# Runs the release tier, `task release`, at one commit, once each on Linux, Windows and macOS, on
+# GitHub's hosted runners. It is run by hand alone: the lander dispatches it at a release's sha and
+# reads the run once, in place of a Linux seat. It builds and tests and nothing more: no tag, no
+# publish and no upload. It holds no secret, and its token reads the repository's contents alone.
+name: release-tier
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: the full 40-character sha of the commit to run the release tier at
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One run per sha: a second dispatch at the same sha cancels the run it finds, and runs alone.
+concurrency:
+  group: release-tier-${{ inputs.sha }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        # One macOS job: the organization's repositories share five hosted macOS jobs at once.
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The input reaches the shell through the environment, never spliced into the script. It is
+      # refused unless it is a full sha in lower-case hex: a branch, a tag or a short sha names a
+      # commit that can move or be ambiguous, and the run must prove the one commit it was given.
+      - name: the sha is a full commit sha
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "release-tier: the sha is '$SHA', and wants 40 lower-case hex digits" >&2
+            exit 1
+          fi
+      # The whole history and its tags: secrets scans the history, and the API gates and
+      # internal/contract's tests read each module's last tag with git describe.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: the checkout is at the sha
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$SHA" ]; then
+            echo "release-tier: the checkout is at $head, not at $SHA" >&2
+            exit 1
+          fi
+          echo "release tier at $head"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # As test.yml: contain's Linux tests make a user and PID namespace, which Ubuntu's runners keep
+      # an unprivileged account from (AppArmor's restrict_unprivileged_userns). This lifts that rule
+      # on the runner alone; the tests still run as the runner's own account, with no root.
+      - name: allow unprivileged user namespaces
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # As test.yml: cmd/apigate's tests build apidiff from tools/apidiff.mod with the network off,
+      # so that file's modules are fetched first. They are golang.org/x modules, all public.
+      - name: fetch apidiff's modules
+        run: go mod download -modfile=tools/apidiff.mod
+      # As test.yml: canary's volume_windows_test.go reads FAT32, exFAT and ReFS volumes named in
+      # CANARY_VOLUMES, and is red on CI where it names none.
+      - name: mount volumes whose listing gives no file id
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folders = @()
+          foreach ($fs in 'fat32', 'exfat', 'refs') {
+            $vhd = Join-Path $env:RUNNER_TEMP "$fs.vhdx"
+            $at = Join-Path $env:RUNNER_TEMP "volume-$fs"
+            $script = Join-Path $env:RUNNER_TEMP "$fs.diskpart"
+            New-Item -ItemType Directory -Path $at | Out-Null
+            @(
+              "create vdisk file=`"$vhd`" maximum=3072 type=expandable",
+              "attach vdisk",
+              "create partition primary",
+              "format fs=$fs quick label=canary",
+              "assign mount=`"$at`""
+            ) | Set-Content -Path $script -Encoding ascii
+            diskpart /s $script
+            if ($LASTEXITCODE -ne 0) { throw "diskpart could not mount a $fs volume" }
+            $folders += $at
+          }
+          "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
+      # The release tier as the Taskfile spells it, every member of it; --output=prefixed names each
+      # line of the log by its member.
+      - name: task release
+        run: go tool -modfile=tools/task.mod task --output=prefixed release
