@@ -147,6 +147,8 @@ type conf struct {
 
 	offline bool // the settings of offline win over the run's, a Keep and a Drop (GoOffline)
 	guard   bool // a NoNetwork is among the options, whose guard only Main's Before sets, so mainOnly refuses it
+
+	self []string // the names SelfOnPath links the test binary under in the folder Isolate makes
 }
 
 // GoOffline makes every go a test starts run with no network: no module proxy, no direct
@@ -422,6 +424,8 @@ func mainOnly(fn string, opts []Option) error {
 		name, why = "Before", "runs no Before, so a containment, or any other Before, would not run; give it to Main"
 	case len(c.rerunEnv) > 0 && fn != "Isolate":
 		name, why = "RerunEnv", "starts no Rerun, so it would add nothing; give it to Main or Isolate"
+	case len(c.self) > 0 && fn != "Isolate":
+		name, why = "SelfOnPath", "makes no folder of its own, so it would put nothing on PATH; give it to Main or Isolate"
 	default:
 		return nil
 	}
@@ -464,6 +468,9 @@ func isolate(start []string, opts []Option) (func() error, error) {
 	}
 	if bare := homeConfig(readsXDG, set["HOME"]); err == nil && bare != "" {
 		err = telemetryOff(bare, own)
+	}
+	if err == nil {
+		err = selfOnPath(filepath.Join(own, "bin"), c.self, os.Symlink)
 	}
 	if err != nil {
 		return nil, errors.Join(err, replace(before, nil), os.RemoveAll(own))

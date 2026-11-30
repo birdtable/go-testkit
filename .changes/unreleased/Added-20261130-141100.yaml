@@ -1,0 +1,3 @@
+kind: Added
+body: 'testkit: the option `SelfOnPath(name)` links the running test binary into `bin` in the folder `Main` or `Isolate` makes, as `name` (`name.exe` on Windows), and puts that folder first on PATH for the tests and for `Clean`''s children, so a test that looks its program up on PATH reaches the test binary, never a copy installed on the machine. Restore removes the folder and puts PATH back. A name that is not one file name, or a link the system refuses (Windows with Developer Mode off), fails `Main` and `Isolate` before any test runs. `Build` and `BuildAt` refuse it, naming it.'
+time: 2026-11-30T14:11:00.000000+00:00
