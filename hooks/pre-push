@@ -1,5 +1,13 @@
 #!/bin/sh
-# The pre-push tier of the Taskfile: the only claim of done.
+# The pre-push tier: what leaves, and no test. hatch leak, the hatch tools/hatch.mod pins, reads
+# each pushed range: a change under hooks/, the public-text patterns and the private-names list over
+# what it adds, gitleaks over its commits, and go build and go vet of the packages it changes.
+# The tests, race, govulncheck, lint and the release checks run in CI on every pull request
+# (.github/workflows/test.yml). GRAGAS_NAMES_FILE names the private-names list; a push without it
+# is refused. HATCH_ALLOW_HOOKS=1 lets a push that changes hooks/ through, naming the files.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-exec go tool -modfile=tools/task.mod task pre-push
+exec go tool -modfile=tools/hatch.mod hatch hook pre-push "$@" \
+  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
+  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE,HATCH_MOUNTS \
+  -- go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE

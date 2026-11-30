@@ -1,6 +1,8 @@
-# Runs go vet and go test, and govulncheck in a job of its own, on GitHub's hosted runners, in each of
-# the repository's three modules: the root, contain and taskfile, each in its own folder. A pull request runs on Linux and Windows; a push
-# to main, a tag and a run by hand run on macOS too. It holds no secret, and its token reads the
+# Runs go vet and go test, govulncheck, and the checks of task ci, each in a job of its own, on GitHub's
+# hosted runners, in each of the repository's three modules: the root, contain and taskfile, each in
+# its own folder. Every pull request, a push to main, a tag and a run by hand run on Linux, macOS and
+# Windows: a push runs hatch leak alone (hooks/pre-push), which tests nothing, so a pull request lands
+# on these runs and a review. It holds no secret, and its token reads the
 # repository's contents alone. Every module is fetched by go's defaults, through the public Go module
 # proxy, as a program that imports go-testkit fetches them, and nothing is kept in the Actions cache.
 # go keeps its default -mod=readonly, so a go.mod or go.sum that is not tidy is refused.
@@ -30,11 +32,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The hosted macOS runners are a small pool that the organization's repositories share, and
-        # a job that waits for one can wait out its whole timeout. So a pull request leaves macOS out,
-        # and main, a tag and a run by hand test on it. On any other event this excludes no os.
-        exclude:
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -69,9 +66,9 @@ jobs:
           go vet ./...
           (cd contain && go vet ./...)
           (cd taskfile && go vet ./...)
-      # A pull request runs no macOS job, and macOS's runner is arm64, so this vets the root module for
+      # macOS's runner is arm64, so this vets the root module for
       # darwin/amd64 on Linux: NoNetwork's amd64 trampoline (nonetwork_darwin_amd64.s), which no runner
-      # tests, is vetted by CI on every pull request and not only by the push tier.
+      # tests, is vetted by CI on every pull request, as task ci's vet does for every system.
       - name: go vet for darwin/amd64
         if: runner.os == 'Linux'
         run: GOOS=darwin GOARCH=amd64 go vet ./...
@@ -150,9 +147,6 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        # The same systems as the test job, for the same reason.
-        exclude:
-          - os: ${{ github.event_name == 'pull_request' && 'macos-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
@@ -186,3 +180,35 @@ jobs:
           go tool -modfile=tools/govulncheck.mod govulncheck ./...
           go tool -modfile=tools/govulncheck.mod govulncheck -C contain ./...
           go tool -modfile=tools/govulncheck.mod govulncheck -C taskfile ./...
+
+  # task ci over the three modules on each system: what the push tier ran before it became hatch
+  # leak, but the tests and govulncheck, which the jobs above run. gofmt; go vet and go build for
+  # linux, darwin and windows on amd64 and arm64, and for aix, illumos and solaris (the cross-build
+  # of MORE_SYSTEMS), vet for linux/mips64le too; golangci-lint for each of those systems;
+  # actionlint; the module graph; the API gate; the size ceiling; gitleaks over the whole history;
+  # go mod verify and tidy; the licences; and changie's parse of every .changes/unreleased entry.
+  # --output=prefixed names each line by its member, so the log names every check it ran, and
+  # --concurrency keeps the members on a three-core runner from running all at once.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The whole history and its tags: secrets scans the history, and the API gates read each
+      # module's last tag with git describe.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: task ci
+        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 ci
