@@ -324,7 +324,12 @@ import (
 // release), selfonpath.go 54 (SelfOnPath, and selfOnPath's check of each name as the file it makes,
 // its folder, its links and PATH), testkit.go 7 (conf's field, mainOnly's case beside RerunEnv's and
 // isolate's call) and link.go 3 (NoLinks' words as one constant, which the refused link names).
-const Ceiling = 9691
+//
+// Raised by 7 to 9698, by measure, for the review's item 1 on that change: selfonpath.go 7
+// (oneFileName, its doc and its blank line, reading each SelfOnPath name as given before Windows adds
+// .exe, which made ".." the plain file "...exe"). A follow-on under 1% of the module, every line traced
+// to that finding.
+const Ceiling = 9698
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
