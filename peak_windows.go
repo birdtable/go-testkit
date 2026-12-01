@@ -49,6 +49,6 @@ func holdPeak(p *os.Process) (func(*os.ProcessState) (int64, error), error) {
 		if counters.peakWorkingSetSize == 0 {
 			return -1, fmt.Errorf("%w: Windows gave no peak working set for the ended child", errors.ErrUnsupported)
 		}
-		return int64(counters.peakWorkingSetSize), nil //nolint:gosec // G115: a working set is far below 1<<63 bytes
+		return int64(counters.peakWorkingSetSize) / 1024, nil //nolint:gosec // G115: a working set is far below 1<<63 bytes
 	}, nil
 }
