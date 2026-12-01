@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -258,33 +257,19 @@ func TestTheSocketTestsPassWithATemporaryFolderOf110Bytes(t *testing.T) {
 		if strings.Contains(string(out), "--- PASS: "+name+" ") {
 			continue
 		}
-		if runtime.GOOS == "windows" && short[name] && strings.Contains(string(out), "--- SKIP: "+name+" ") {
+		if shortFolderMaySkip && short[name] && strings.Contains(string(out), "--- SKIP: "+name+" ") {
 			skips--
 			continue
 		}
 		t.Errorf("%s did not pass with a temporary folder of %d bytes:\n%s", name, len(long), out)
 	}
-	if skips != 0 || (runtime.GOOS == "windows" && strings.Count(string(out), "--- SKIP: ") != strings.Count(string(out), noShortFolder)) {
+	if skips != 0 || (shortFolderMaySkip && strings.Count(string(out), "--- SKIP: ") != strings.Count(string(out), noShortFolder)) {
 		t.Errorf("a socket test skipped with a temporary folder of %d bytes other than where socketFolder can make no folder on Windows:\n%s", len(long), out)
 	}
 }
 
-// noShortFolder begins socketFolder's reason for a skip.
+// noShortFolder begins socketFolder's reason for a skip, which only its Windows form gives.
 const noShortFolder = "no folder short enough for a socket's path can be made here"
-
-// socketFolder is ShortDir's folder, for a socket test whose socket's path must be within
-// SocketPathMax, or a skip of t, with its reason, where no such folder can be made: ShortDir's root
-// and its 8.3 short form are both too long. That is only on Windows, whose root is the account's own
-// temporary folder (TMP); off Windows the root is /tmp, always short enough, so a test there never
-// skips. ShortDir's root is never widened to a shared folder to avoid the skip. Any other failure of
-// ShortDir fails t.
-func socketFolder(t *testing.T) string {
-	t.Helper()
-	if root, shortErr := shortRoot(); len(filepath.Clean(root)) > maxRootLen {
-		t.Skipf("%s: ShortDir's root %s is %d bytes, over the %d it may have; %s", noShortFolder, root, len(filepath.Clean(root)), maxRootLen, shortDirRemedy(shortErr))
-	}
-	return ShortDir(t)
-}
 
 // modeOrNone is fi's mode, or none for no fi.
 func modeOrNone(fi fs.FileInfo) any {
