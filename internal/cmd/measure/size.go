@@ -364,7 +364,14 @@ import (
 // dependency is built only with cgo: requiremain.go 42 (ListAsHost and its doc, listings, and
 // findings.check, which lists one system and returns what a host listing logs as checked) and
 // testkit.go 1 (conf's host). 10174 is 1.7% over v0.11.0's 10008.
-const Ceiling = 10174
+//
+// Raised by 119 to 10293, by measure, for RerunPeaks and RerunViaPeaks, a child's peak resident set
+// size and, on macOS, its peak physical footprint (go-testkit#44): rerun.go 51 (Peaks, the two
+// names and their docs, RerunPeak read through RerunPeaks, the wrapper's refusal shared, and rerun's
+// footprint read before the reap), peak_darwin.go 59 (waitid with WNOWAIT and proc_pid_rusage's
+// ri_lifetime_max_phys_footprint, through libSystem) and footprint_other.go 9 (no footprint off
+// macOS). 10293 is 1.2% over v0.12.0's 10174.
+const Ceiling = 10293
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
