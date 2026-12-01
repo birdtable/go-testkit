@@ -9,7 +9,18 @@ import (
 	"testing"
 )
 
-// TestSocketsPlantRefusesADialWhileACopyOfItsDescriptorIsOpen: a dial to the plant's socket is
+// shortFolderMaySkip is false off Windows: socketFolder never skips here.
+const shortFolderMaySkip = false
+
+// socketFolder is ShortDir's folder, for a socket test whose socket's path must be within
+// SocketPathMax. Off Windows ShortDir's root is /tmp, always short enough whatever TMPDIR is, so a
+// test here never skips; any failure of ShortDir fails t.
+func socketFolder(t *testing.T) string {
+	t.Helper()
+	return ShortDir(t)
+}
+
+// TestSocketsPlantRefusesADialWhileACopyOfItsDescriptorIsOpen:a dial to the plant's socket is
 // refused while a copy of its descriptor is still open, as a child that another goroutine forks
 // while the socket is open holds one until the child's exec. The socket never listens, so the copy
 // answers nothing.

@@ -76,21 +76,29 @@ if [ "$elapsed" -lt 0 ]; then
 	echo "budget: $tier started at $start, after now, so its time would be ${elapsed}s" >&2
 	exit 1
 fi
-# The row: the tier's own on the kind of host budgets.yaml names; the release budget on Linux or
-# Windows amd64 off a hosted runner; and none elsewhere, where the time is printed.
+# The row, off a hosted runner alone: the tier's own on the kind of host budgets.yaml names; the
+# release budget on Linux or Windows amd64; and none elsewhere, where the time is printed. A hosted
+# runner (GITHUB_ACTIONS set) has no row on any system, as budgets.yaml says: its job's timeout holds
+# it, and the 20 s of the host row are the operator's Mac with warm caches, not a fresh runner.
 host=$(uname -sm 2>/dev/null | tr ' ' '-')
 row=""
-if [ "$host" = "$(awk -F': *' '$1 == "host" { print $2 }' budgets.yaml)" ]; then
-	row=$tier-budget
-elif [ "$tier" = release ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
-	case "$host" in
-	Linux-x86_64 | MINGW64_NT-*-x86_64 | MSYS_NT-*-x86_64) row=release-budget-session ;;
-	esac
+if [ -z "${GITHUB_ACTIONS:-}" ]; then
+	if [ "$host" = "$(awk -F': *' '$1 == "host" { print $2 }' budgets.yaml)" ]; then
+		row=$tier-budget
+	elif [ "$tier" = release ]; then
+		case "$host" in
+		Linux-x86_64 | MINGW64_NT-*-x86_64 | MSYS_NT-*-x86_64) row=release-budget-session ;;
+		esac
+	fi
 fi
 if [ -z "$row" ]; then
 	at=""
 	if [ -n "$load" ]; then at=" at load $load"; fi
-	echo "$tier took ${elapsed}s$at; no budget for this kind of host ($host), so none applies"
+	if [ -n "${GITHUB_ACTIONS:-}" ]; then
+		echo "$tier took ${elapsed}s$at; no budget on a hosted runner ($host), whose job's timeout holds it"
+	else
+		echo "$tier took ${elapsed}s$at; no budget for this kind of host ($host), so none applies"
+	fi
 	exit 0
 fi
 set -- --budgets budgets.yaml --row '^(?P<id>[a-z-]+): (?P<limit>[0-9]+)$' --tier "$row" --since "$start" --window 1 --noun "$tier"
