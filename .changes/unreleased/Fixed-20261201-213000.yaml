@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'cmd/apigate: two gates run at once on one cold build cache are no longer red with nothing held. The gate named apidiff by `go tool -n`, and go keeps a program it links for `go tool` in the build cache, in a folder that holds the one file; of two go commands that link it at once, one could read that folder while it was still empty and name "DO NOT USE - invalid binary cache entry", which the gate then ran as apidiff. The gate now builds apidiff from `tools/apidiff.mod` by `go build -o` into its own temporary folder, for the host as before; go build keeps no program in the cache. A caller that runs apigate itself by `go tool` has the same race on apigate''s own binary, and builds it by `go build -o` to avoid it.'
-time: 2026-12-01T21:30:00.000000+00:00
