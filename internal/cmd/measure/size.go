@@ -351,7 +351,15 @@ import (
 // apidiff has the gate write the run's own error, with the gate's cancellation where that stopped it,
 // and apidiff is built for the host whatever GOOS and GOARCH the caller set). 10008 is 4.9% over
 // v0.10.0's 9545, under the 5% line of 10022.
-const Ceiling = 10008
+//
+// Raised by 123 to 10131, by measure, for RerunPeak, the peak resident set size of a Rerun child
+// (go-testkit#70), a new name its issue wrote: rerun.go 36 (RerunPeak and its doc; rerunHow, which
+// carries a rerun's wrapper, hold and peak; and rerun's hold of the child before Wait and its read
+// after it), peak_other.go 23 (the wait's rusage, off Windows), peak_darwin.go 4 and peak_unix.go 6
+// (Maxrss's unit: bytes on macOS, KiB on Linux and the BSDs) and peak_windows.go 54 (a handle held
+// from the start and K32GetProcessMemoryInfo's PeakWorkingSetSize after the wait). 10131 is 1.2% over
+// v0.11.0's 10008.
+const Ceiling = 10131
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
