@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,12 +19,19 @@ import (
 // can be removed. The bound on the read is the test binary's timeout: a read that waited would
 // hold the test until it.
 //
+// The folder is in ShortDir's, and the system's temporary folder (TMPDIR, TMP and TEMP) names
+// ShortDir's too, so the folder Socket makes its socket in before the rename is short and on the
+// same volume as the path, however long the host's own temporary folder is.
+//
 // What it costs when this fails: a consumer's refusal of a file that is not regular in a folder
 // goes untested where the plant is a regular file, a read of it hangs the consumer's test, or the
 // folder holding it cannot be removed and fails the consumer's test on Windows.
-func TestSocketPlantsAFileThatIsNotRegularWhoseReadFailsAndThatLeavesWithTheTest(t *testing.T) {
-	t.Parallel()
-	folder := filepath.Join(t.TempDir(), strings.Repeat("f", 60))
+func TestSocketPlantsAFileThatIsNotRegularWhoseReadFailsAndThatLeavesWithTheTest(t *testing.T) { //nolint:paralleltest // serial: it sets TMPDIR, TMP and TEMP with t.Setenv, which every os.TempDir reads.
+	short := socketFolder(t)
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, short)
+	}
+	folder := filepath.Join(short, strings.Repeat("f", 100))
 	if err := os.Mkdir(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +96,7 @@ func TestSocketFailsWhereSomethingIsAtThePathAndLeavesItAsItWas(t *testing.T) {
 // and leaves a socket open after the test that a leak check counts.
 func TestSocketHoldsNoListenerSoADialToItIsRefused(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(ShortDir(t), "s")
+	path := filepath.Join(socketFolder(t), "s")
 	Socket(t, path)
 	var d net.Dialer
 	c, err := d.DialContext(t.Context(), "unix", path)
@@ -108,7 +116,7 @@ func TestSocketHoldsNoListenerSoADialToItIsRefused(t *testing.T) {
 // What it costs when this fails: a consumer's test that plants a socket in ShortDir's folder fails
 // on a host whose temporary folder and /tmp are two filesystems.
 func TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder(t *testing.T) { //nolint:paralleltest // serial: it sets TMPDIR, TMP and TEMP with t.Setenv, which every os.TempDir reads.
-	path := filepath.Join(ShortDir(t), "s")
+	path := filepath.Join(socketFolder(t), "s")
 	missing := filepath.Join(filepath.Dir(path), "missing")
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(name, missing)
@@ -147,13 +155,14 @@ func TestSocketRefusesAPathThatStartsWithAnAt(t *testing.T) {
 }
 
 // TestSocketFailsWhereAFolderOfThePathIsMissing: Socket at a path whose folder is not there fails
-// the test naming the path, and plants nothing.
+// the test naming the path, and plants nothing. The path is in ShortDir's folder, so it is within
+// SocketPathMax and the failure is the missing folder's, however long the host's temporary folder is.
 //
 // What it costs when this fails: a plant asked for in a folder the test never made passes the call,
 // and the test goes on to check a file that is not there.
 func TestSocketFailsWhereAFolderOfThePathIsMissing(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "missing", "socket")
+	path := filepath.Join(socketFolder(t), "missing", "socket")
 	r := record(t, func(tb testing.TB) {
 		tb.Helper()
 		Socket(tb, path)
@@ -187,6 +196,80 @@ func TestSocketsFolderRefusesARootTooLongForASocketsPathAndLeavesNothing(t *test
 		t.Errorf("the root after the refusal: %v, %v; want it empty", ents, err)
 	}
 }
+
+// longTempLen is the length of the temporary folder TestTheSocketTestsPassWithATemporaryFolderOf110Bytes
+// hands its child: past SocketPathMax on every system, and longer than the 104 to 106 bytes of the
+// agents' own temporary folders the socket tests were once red under.
+const longTempLen = 110
+
+// TestTheSocketTestsPassWithATemporaryFolderOf110Bytes: this test binary, started again with the
+// system's temporary folder (TMPDIR, TMP and TEMP) naming a folder of longTempLen bytes, passes every
+// socket test. The child's TestMain makes its own folders beneath that one, as a go test run under
+// such a folder does, so each t.TempDir there is longer still and no socket's path in one is within
+// SocketPathMax. Every row of socket_test.go must pass by name: a run of no test is no green. Off
+// Windows none may skip. On Windows, ShortDir's root is that temporary folder, so a row whose folder
+// is socketFolder's may skip with socketFolder's reason, and with no other.
+//
+// What it costs when this fails: the push tier is red on a host whose temporary folder is long, an
+// agent's own among them, for its folder's name and not for the code, and a gate that is red for its
+// host's folder name is a gate that lies.
+func TestTheSocketTestsPassWithATemporaryFolderOf110Bytes(t *testing.T) {
+	t.Parallel()
+	base := ShortDir(t)
+	pad := longTempLen - len(base) - 1
+	if pad < 1 {
+		t.Fatalf("ShortDir's folder %s is %d bytes, leaving no room for a folder of %d", base, len(base), longTempLen)
+	}
+	long := filepath.Join(base, strings.Repeat("d", pad))
+	if err := os.Mkdir(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if len(long) != longTempLen {
+		t.Fatalf("the temporary folder %s is %d bytes; want %d", long, len(long), longTempLen)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), self, "-test.run=^TestSocket", "-test.count=1", "-test.v") //nolint:gosec // this test binary itself
+	cmd.Env = append(Clean(os.Environ()), "TMPDIR="+long, "TMP="+long, "TEMP="+long)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the socket tests with a temporary folder of %d bytes: %v\n%s", len(long), err, out)
+	}
+	// The rows whose folder is socketFolder's, which may skip on Windows alone, and only for its reason.
+	short := map[string]bool{
+		"TestSocketPlantsAFileThatIsNotRegularWhoseReadFailsAndThatLeavesWithTheTest": true,
+		"TestSocketHoldsNoListenerSoADialToItIsRefused":                               true,
+		"TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder":           true,
+		"TestSocketFailsWhereAFolderOfThePathIsMissing":                               true,
+	}
+	skips := strings.Count(string(out), "--- SKIP: ")
+	for _, name := range []string{
+		"TestSocketPlantsAFileThatIsNotRegularWhoseReadFailsAndThatLeavesWithTheTest",
+		"TestSocketFailsWhereSomethingIsAtThePathAndLeavesItAsItWas",
+		"TestSocketHoldsNoListenerSoADialToItIsRefused",
+		"TestSocketMakesAShortPathsSocketWhereItEndsUpNeverInTheTempFolder",
+		"TestSocketRefusesAPathThatStartsWithAnAt",
+		"TestSocketFailsWhereAFolderOfThePathIsMissing",
+		"TestSocketsFolderRefusesARootTooLongForASocketsPathAndLeavesNothing",
+	} {
+		if strings.Contains(string(out), "--- PASS: "+name+" ") {
+			continue
+		}
+		if shortFolderMaySkip && short[name] && strings.Contains(string(out), "--- SKIP: "+name+" ") {
+			skips--
+			continue
+		}
+		t.Errorf("%s did not pass with a temporary folder of %d bytes:\n%s", name, len(long), out)
+	}
+	if skips != 0 || (shortFolderMaySkip && strings.Count(string(out), "--- SKIP: ") != strings.Count(string(out), noShortFolder)) {
+		t.Errorf("a socket test skipped with a temporary folder of %d bytes other than where socketFolder can make no folder on Windows:\n%s", len(long), out)
+	}
+}
+
+// noShortFolder begins socketFolder's reason for a skip, which only its Windows form gives.
+const noShortFolder = "no folder short enough for a socket's path can be made here"
 
 // modeOrNone is fi's mode, or none for no fi.
 func modeOrNone(fi fs.FileInfo) any {

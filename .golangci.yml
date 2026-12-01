@@ -390,6 +390,12 @@ linters:
       - path: ^helpers_test\.go$
         linters: [forbidigo]
         source: "t\\.Skip\\(\"release tier: waits out a 2 s deadline\"\\)"
+      # This repo, tests.admission.5: on Windows ShortDir's root is TMP, and where it and its 8.3 short
+      # form are too long no folder short enough for a socket's path can be made; the socket test skips
+      # with that reason there, and only there (go-testkit#79).
+      - path: ^socket_windows_test\.go$
+        linters: [forbidigo]
+        source: "t\\.Skipf\\(\"%s: ShortDir's root %s is %d bytes"
       # This repo: contain owns the variable that carries the containment from the process that made it to
       # the one it starts, and hands that process the environment it was started with; its tests plant and
       # read the variables of the runs they start, as go-proc's testenv had it.
