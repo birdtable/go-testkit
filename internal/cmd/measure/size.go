@@ -371,7 +371,12 @@ import (
 // footprint read before the reap), peak_darwin.go 59 (waitid with WNOWAIT and proc_pid_rusage's
 // ri_lifetime_max_phys_footprint, through libSystem) and footprint_other.go 9 (no footprint off
 // macOS). 10293 is 1.2% over v0.12.0's 10174.
-const Ceiling = 10293
+//
+// Raised by 21 to 10314, by measure, for cmd/apigate's build of apidiff by go build -o into the
+// gate's own folder, not by go tool -n, so two gates at once on a cold build cache never run go's
+// empty cache entry as apidiff: main.go 21 (build, its doc and its read of go env GOEXE, its call in
+// run, and the package doc's line). 10314 is 1.4% over v0.12.0's 10174.
+const Ceiling = 10314
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

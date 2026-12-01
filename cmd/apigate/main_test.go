@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/birdtable/go-testkit"
@@ -494,6 +495,45 @@ func TestTheGateSaysWhyARunOfApidiffFailed(t *testing.T) {
 				t.Errorf("the gate wrote %q; want the line %q", out.String(), row.want)
 			}
 		})
+	}
+}
+
+// Two gates run at once on one cold build cache each build an apidiff of their own, and both are
+// green. Before, each asked go tool -n for apidiff. go tool keeps the program it links in the build
+// cache, in a folder that holds the one file, and of two go commands that link it at once, one could
+// read that folder while it was still empty and name "DO NOT USE - invalid binary cache entry", which
+// the gate then ran as apidiff: red for darwin, with nothing held. go-files' gate, which named apidiff
+// the same way and whose tests run two gates at once, was red so on a Windows runner.
+//
+// What it costs when this fails: a library whose tests run two gates at once, or two clones that gate
+// at once on one cache, is red some of the time on a cold cache, with no break in its tree.
+func TestTwoGatesAtOnceOnAColdBuildCacheAreBothGreen(t *testing.T) {
+	t.Parallel()
+	cold := []string{"GOCACHE=" + t.TempDir()}
+	repos := []*repo{plant(t), plant(t)}
+	for _, r := range repos {
+		r.commit("v0.1.0")
+		r.commit()
+	}
+	codes, outs := make([]int, len(repos)), make([]string, len(repos))
+	var wg sync.WaitGroup
+	for i, r := range repos {
+		wg.Go(func() { codes[i], outs[i] = r.gate(cold, "") })
+	}
+	wg.Wait()
+	for i := range repos {
+		have := strings.Split(outs[i], "\n")
+		for _, want := range []string{
+			"api: the three systems' surfaces differ only as api/systems.txt says",
+			"api: the breaks since v0.1.0 are the 0 lines of api/breaks/v0.1.0.txt",
+		} {
+			if !slices.Contains(have, want) {
+				t.Errorf("gate %d of two at once on a cold build cache: its output holds no line %q:\n%s", i+1, want, outs[i])
+			}
+		}
+		if codes[i] != 0 {
+			t.Errorf("gate %d of two at once on a cold build cache exits %d, want 0:\n%s", i+1, codes[i], outs[i])
+		}
 	}
 }
 
