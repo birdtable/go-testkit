@@ -30,6 +30,16 @@ vars:
   # TASKFILE_TOOL is TOOL for the taskfile members, which run in taskfile/, one folder below tools/.
   TASKFILE_TOOL: go tool -modfile=../tools
   GORACE_TESTS: '${GORACE:+$GORACE }atexit_sleep_ms=0'
+  # RACE is -race on the systems Go has a race detector for, as go env names this one, and empty on
+  # the others: the list is Go's own, internal/platform's RaceDetectorSupported in go1.27. There test,
+  # contain-test and taskfile-test run the same tests without -race. windows/arm64, a CI runner, is one
+  # of them.
+  RACE:
+    sh: |
+      case "$(go env GOOS)/$(go env GOARCH)" in
+        linux/amd64|linux/arm64|linux/loong64|linux/ppc64le|linux/riscv64|linux/s390x) echo -race ;;
+        darwin/amd64|darwin/arm64|freebsd/amd64|netbsd/amd64|windows/amd64) echo -race ;;
+      esac
   # MORE_SYSTEMS are the systems each module's vet, build and lint read beyond linux, darwin and
   # windows, each with its one port: aix, illumos and solaris, where a library that lints its tests
   # there builds against testkit, so a break there is red here. No test
@@ -215,9 +225,9 @@ tasks:
   # either kills the run. hatch counts leaf tests only, so a parent that calls t.Skip after its
   # subtests passed is not red here; testkit has none.
   test:
-    desc: the whole suite with the race detector, shuffled, and no skip, judged by hatch tests; the release tier's
+    desc: the whole suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests; the release tier's
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 8m ./...
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 8m ./...
         timeout: 10m
 
   # gitleaks git passes, having scanned 0 commits, where git reads no history:
@@ -365,12 +375,12 @@ tasks:
         timeout: 2m
 
   contain-test:
-    desc: contain's suite with the race detector, shuffled, and no skip, judged by hatch tests; the release tier's
+    desc: contain's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests; the release tier's
     cmds:
       - cmd: |
           bin=$(go tool -modfile=tools/hatch.mod -n hatch) || exit 1
           {{.CONTAIN_WORK}}
-          GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 "$bin" tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 8m ./...
+          GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 "$bin" tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 8m ./...
         timeout: 10m
 
   contain-vuln:
@@ -453,10 +463,10 @@ tasks:
         timeout: 5m
 
   taskfile-test:
-    desc: taskfile's suite with the race detector, shuffled, and no skip, judged by hatch tests
+    desc: taskfile's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
     dir: taskfile
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 -race -shuffle=on -timeout 3m ./...
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
         timeout: 5m
 
   taskfile-vuln:
