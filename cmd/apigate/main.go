@@ -242,21 +242,14 @@ func (g *gate) find() error {
 // held. go build -o keeps no program in the cache, only packages, whose writes at once are safe.
 func (g *gate) build() error {
 	host := []string{"CGO_ENABLED=0", "GOWORK=off", "GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH} //nolint:forbidigo // arch.ports.1: names the host to go for apidiff's build, not branched on
-	c := g.command(g.top, host, "go", "env", "GOEXE")
+	c := g.command(g.top, host, "go", "tool", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-n", "apidiff")
 	c.Stderr = g.errOut
 	b, err := c.Output()
 	if err != nil {
-		g.say("api: go cannot name the host's executable suffix, so apidiff cannot be built: %v", g.runError(err))
-		return errStop
-	}
-	bin := g.path("apidiff" + strings.TrimSpace(string(b)))
-	c = g.command(g.top, host, "go", "build", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-o", bin, "golang.org/x/exp/cmd/apidiff")
-	c.Stderr = g.errOut
-	if err := c.Run(); err != nil {
 		g.say("api: apidiff could not be built from tools/apidiff.mod: %v", g.runError(err))
 		return errStop
 	}
-	g.bin = bin
+	g.bin = strings.TrimSpace(string(b))
 	return nil
 }
 
