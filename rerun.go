@@ -83,9 +83,48 @@ func Rerun(ctx context.Context, outputCap int, args ...string) (code int, out []
 // a system that gives no figure for it, whose error, when the run's is none, is errors.ErrUnsupported,
 // with the reason.
 func RerunPeak(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peakRSS int64, err error) {
-	peakRSS = -1
-	code, out, err = rerun(ctx, outputCap, rerunHow{peak: &peakRSS}, childGrace, args)
-	return code, out, peakRSS, err
+	code, out, peaks, err := RerunPeaks(ctx, outputCap, args...)
+	return code, out, peaks.RSS, err
+}
+
+// Peaks are a child's peak memory figures, in bytes on every system, each read once the child has
+// ended. A figure that was not read is -1, never 0. RSS is its peak resident set size, as RerunPeak
+// reads it, with RerunPeak's error where it was not read. Footprint is its peak physical footprint,
+// macOS's ri_lifetime_max_phys_footprint: the most memory the system charged to the process at once,
+// its compressed pages included, which a resident set size leaves out. It is the started process's
+// alone, never a descendant's. It is read by proc_pid_rusage once the process has exited and before
+// it is reaped, as macOS keeps a process's figures until its reap. Linux and Windows give no such
+// figure, so there Footprint is -1 with no error; on macOS it is -1 where it could not be read.
+type Peaks struct {
+	RSS       int64
+	Footprint int64
+}
+
+// RerunPeaks runs the child as Rerun does, under the same caller-given deadline and output cap, with the
+// same results, and also returns its Peaks: its peak resident set size, as RerunPeak reads it, and on
+// macOS its peak physical footprint. A process the child does not wait for is counted in neither: the
+// resident set size on Linux and macOS counts the descendants the child waited for, and the footprint
+// is the child's alone. A child ended by its deadline or cap is read too. Both figures are -1 for a
+// child that was not started.
+func RerunPeaks(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peaks Peaks, err error) {
+	peaks = Peaks{RSS: -1, Footprint: -1}
+	code, out, err = rerun(ctx, outputCap, rerunHow{peak: &peaks}, childGrace, args)
+	return code, out, peaks, err
+}
+
+// RerunViaPeaks runs the child as RerunVia does, behind wrapper, with the same results and refusals,
+// and also returns the Peaks of the process it starts, the wrapper. On Linux and macOS the resident set
+// size counts the descendants the wrapper waited for, so a wrapper that waits for the child counts it;
+// on Windows it is the wrapper's alone. The footprint is the wrapper's alone, so it is the child's
+// where the wrapper becomes the child by exec, as env and sandbox-exec do, and the wrapper's own where
+// it starts the child as a process of its own.
+func RerunViaPeaks(ctx context.Context, outputCap int, wrapper []string, args ...string) (code int, out []byte, peaks Peaks, err error) {
+	peaks = Peaks{RSS: -1, Footprint: -1}
+	if err := refusedWrapper(wrapper); err != nil {
+		return -1, nil, peaks, err
+	}
+	code, out, err = rerun(ctx, outputCap, rerunHow{via: wrapper, peak: &peaks}, childGrace, args)
+	return code, out, peaks, err
 }
 
 // RerunVia runs the child as Rerun does, under the same caller-given deadline and output cap, behind
@@ -100,10 +139,18 @@ func RerunPeak(ctx context.Context, outputCap int, args ...string) (code int, ou
 // later, and RerunVia still returns a second after the deadline, when the pipes are closed. The wrapper
 // owns its child's end.
 func RerunVia(ctx context.Context, outputCap int, wrapper []string, args ...string) (code int, out []byte, err error) {
-	if len(wrapper) == 0 || !filepath.IsAbs(wrapper[0]) {
-		return -1, nil, fmt.Errorf("%w: the wrapper %q names no program by an absolute path, and a wrapper is never looked up", ErrRefused, wrapper)
+	if err := refusedWrapper(wrapper); err != nil {
+		return -1, nil, err
 	}
 	return rerun(ctx, outputCap, rerunHow{via: wrapper}, childGrace, args)
+}
+
+// refusedWrapper is ErrRefused for a wrapper that names no program by an absolute path, and nil else.
+func refusedWrapper(wrapper []string) error {
+	if len(wrapper) == 0 || !filepath.IsAbs(wrapper[0]) {
+		return fmt.Errorf("%w: the wrapper %q names no program by an absolute path, and a wrapper is never looked up", ErrRefused, wrapper)
+	}
+	return nil
 }
 
 // RerunInterrupted runs the child as Rerun does, under the same caller-given deadline and output cap, and
@@ -171,14 +218,14 @@ func readyTo(w io.Writer) error {
 
 // rerunHow is what makes a rerun more than Rerun's, each when set: via, the wrapper's command line,
 // which the child's follows (RerunVia); holdBy, which holds the child for its interrupt
-// (RerunInterrupted); and peak, where the child's peak resident set size goes (RerunPeak).
+// (RerunInterrupted); and peak, where the child's Peaks go (RerunPeaks and RerunViaPeaks).
 type rerunHow struct {
 	via    []string
 	holdBy func(*os.Process) (holder, error)
-	peak   *int64
+	peak   *Peaks
 }
 
-// rerun is Rerun, and RerunVia, RerunInterrupted or RerunPeak as how says. The child's -test.timeout
+// rerun is Rerun, and RerunVia, RerunInterrupted or RerunPeaks as how says. The child's -test.timeout
 // is what is left of ctx's deadline and grace, childGrace but in this package's own row of it.
 func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration, args []string) (code int, out []byte, err error) {
 	via, holdBy, peak := how.via, how.holdBy, how.peak
@@ -239,11 +286,15 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 			wg.Go(func() { sent = interruptWhenReady(ctx, cancel, h, said.seen, waited) })
 		}
 	}
+	if peak != nil {
+		// Read before Wait, which reaps the child: macOS drops its figures at the reap.
+		peak.Footprint = footprintBeforeReap(cmd.Process)
+	}
 	err = cmd.Wait()
 	close(waited)
 	wg.Wait()
 	if readPeak != nil {
-		*peak, peakErr = readPeak(cmd.ProcessState)
+		peak.RSS, peakErr = readPeak(cmd.ProcessState)
 	}
 	out = append(stdout.b, stderr.b...)
 	switch cause := context.Cause(ctx); {
