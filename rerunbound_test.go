@@ -32,7 +32,7 @@ func TestARerunChildWhoseParentIsGoneEndsAtItsOwnTimeout(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "child.out")
 	ctx := childClock{Context: bounded(t), at: time.Now().Add(time.Second)}
-	if code, said, err := rerun(ctx, testCap, []string{self, abandonWord, out}, nil, time.Second, []string{"hang"}); err != nil || code != 0 {
+	if code, said, err := rerun(ctx, testCap, rerunHow{via: []string{self, abandonWord, out}}, time.Second, []string{"hang"}); err != nil || code != 0 {
 		t.Fatalf("the wrapper that leaves its child: %d, %v\n%s", code, err, said)
 	}
 	// The child's end is its output, read until go test's timeout line is in it: no process of this

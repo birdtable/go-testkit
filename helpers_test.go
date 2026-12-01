@@ -63,6 +63,13 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 	case "interrupted", "interrupt at ready", "stopped", "ready fails", "no child":
 		interruptedChild(t, limit, args[0])
 		return
+	case "touch":
+		// One byte a page, the smallest page there is, so every page of it is in RAM at once.
+		held := make([]byte, touchedBytes)
+		for i := 0; i < len(held); i += 4 << 10 {
+			held[i] = 1
+		}
+		runtime.KeepAlive(held)
 	case "flood":
 		t.Log(strings.Repeat("x", 64<<10))
 		fallthrough
@@ -510,7 +517,7 @@ func TestAHoldThatFailsEndsTheChildAndSaysSo(t *testing.T) {
 	}
 	t.Run("no hold", func(t *testing.T) {
 		t.Parallel()
-		code, out, err := rerun(bounded(t), testCap, nil, func(*os.Process) (holder, error) { return nil, planted }, childGrace, []string{"interrupt"})
+		code, out, err := rerun(bounded(t), testCap, rerunHow{holdBy: func(*os.Process) (holder, error) { return nil, planted }}, childGrace, []string{"interrupt"})
 		if !errors.Is(err, ErrNotInterrupted) || !errors.Is(err, planted) || errors.Is(err, ErrEnded) || code != -1 || !strings.Contains(fmt.Sprint(err), "could not be held") {
 			t.Errorf("a child that could not be held: code %d, %v; want -1, ErrNotInterrupted that it could not be held, and not ErrEnded\n%s", code, err, out)
 		}
@@ -518,7 +525,7 @@ func TestAHoldThatFailsEndsTheChildAndSaysSo(t *testing.T) {
 	t.Run("no send", func(t *testing.T) {
 		t.Parallel()
 		released := false
-		code, out, err := rerun(bounded(t), testCap, nil, wrapped(planted, nil, &released), childGrace, []string{"interrupt"})
+		code, out, err := rerun(bounded(t), testCap, rerunHow{holdBy: wrapped(planted, nil, &released)}, childGrace, []string{"interrupt"})
 		if !errors.Is(err, ErrNotInterrupted) || !errors.Is(err, planted) || errors.Is(err, ErrEnded) || code != -1 || !strings.Contains(fmt.Sprint(err), "could not be sent") || !released {
 			t.Errorf("a child whose interrupt could not be sent: code %d, %v, released %v; want -1, ErrNotInterrupted that it could not be sent, not ErrEnded, and released\n%s", code, err, released, out)
 		}
@@ -526,14 +533,14 @@ func TestAHoldThatFailsEndsTheChildAndSaysSo(t *testing.T) {
 	t.Run("no release", func(t *testing.T) {
 		t.Parallel()
 		released := false
-		code, out, err := rerun(bounded(t), testCap, nil, wrapped(nil, planted, &released), childGrace, []string{"interrupt"})
+		code, out, err := rerun(bounded(t), testCap, rerunHow{holdBy: wrapped(nil, planted, &released)}, childGrace, []string{"interrupt"})
 		if !errors.Is(err, planted) || errors.Is(err, ErrNotInterrupted) || code != 0 || !released {
 			t.Errorf("a child whose hold's release failed: code %d, %v, released %v; want 0 and the release's error alone\n%s", code, err, released, out)
 		}
 	})
 	t.Run("held before the wait", func(t *testing.T) {
 		t.Parallel()
-		code, out, err := rerun(bounded(t), testCap, nil, unreaped, childGrace, []string{"never ready"})
+		code, out, err := rerun(bounded(t), testCap, rerunHow{holdBy: unreaped}, childGrace, []string{"never ready"})
 		if !errors.Is(err, ErrNotInterrupted) || code != 0 || !strings.Contains(fmt.Sprint(err), "ended before it said it was ready") {
 			t.Errorf("a child that ended never ready: code %d, %v; want 0 and ErrNotInterrupted that it ended before it said it was ready\n%s", code, err, out)
 		}

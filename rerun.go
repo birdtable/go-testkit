@@ -69,7 +69,23 @@ const readyLine = "testkit: the rerun child is ready for its interrupt"
 // -test.timeout is what is left of ctx's deadline and 10 s more, so a child whose parent is gone before it
 // could end it ends by itself, by go test's timeout, with code 2 and a goroutine dump.
 func Rerun(ctx context.Context, outputCap int, args ...string) (code int, out []byte, err error) {
-	return rerun(ctx, outputCap, nil, nil, childGrace, args)
+	return rerun(ctx, outputCap, rerunHow{}, childGrace, args)
+}
+
+// RerunPeak runs the child as Rerun does, under the same caller-given deadline and output cap, with the
+// same results, and also returns the child's peak resident set size in bytes: the most of its memory the
+// system held in RAM at once, in the same unit on every system, read when the child ends. It is the
+// kernel's figure, read from the child's own wait, with no wrapper program; its resolution is the
+// kernel's, pages. On Linux and macOS it is the wait's rusage, so it is the largest of the child and the
+// descendants the child waited for: a grandchild the child leaves unwaited is not counted. On Windows it
+// is the child's peak working set (PeakWorkingSetSize), read before the handle go-testkit holds on it
+// closes, and the child's alone. peakRSS is -1 where it was not read: a child that was not started, or
+// a system that gives no figure for it, whose error, when the run's is none, is errors.ErrUnsupported,
+// with the reason.
+func RerunPeak(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peakRSS int64, err error) {
+	peakRSS = -1
+	code, out, err = rerun(ctx, outputCap, rerunHow{peak: &peakRSS}, childGrace, args)
+	return code, out, peakRSS, err
 }
 
 // RerunVia runs the child as Rerun does, under the same caller-given deadline and output cap, behind
@@ -87,7 +103,7 @@ func RerunVia(ctx context.Context, outputCap int, wrapper []string, args ...stri
 	if len(wrapper) == 0 || !filepath.IsAbs(wrapper[0]) {
 		return -1, nil, fmt.Errorf("%w: the wrapper %q names no program by an absolute path, and a wrapper is never looked up", ErrRefused, wrapper)
 	}
-	return rerun(ctx, outputCap, wrapper, nil, childGrace, args)
+	return rerun(ctx, outputCap, rerunHow{via: wrapper}, childGrace, args)
 }
 
 // RerunInterrupted runs the child as Rerun does, under the same caller-given deadline and output cap, and
@@ -103,7 +119,7 @@ func RerunVia(ctx context.Context, outputCap int, wrapper []string, args ...stri
 // interrupt is ended by it, as the system ends a program for one: on Unix it is a signal death, which
 // Signal reads; on Windows a code of the system's own.
 func RerunInterrupted(ctx context.Context, outputCap int, args ...string) (code int, out []byte, err error) {
-	return rerun(ctx, outputCap, nil, func(p *os.Process) (holder, error) { return hold(p) }, childGrace, args)
+	return rerun(ctx, outputCap, rerunHow{holdBy: func(p *os.Process) (holder, error) { return hold(p) }}, childGrace, args)
 }
 
 // Ready writes the line by which a child of RerunInterrupted says it can take its interrupt, so it is
@@ -153,11 +169,19 @@ func readyTo(w io.Writer) error {
 	return err
 }
 
-// rerun is Rerun, RerunVia when via is set, and RerunInterrupted when holdBy is set: via is the
-// wrapper's command line, which the child's follows, and holdBy holds the child for its interrupt. The
-// child's -test.timeout is what is left of ctx's deadline and grace, childGrace but in this package's
-// own row of it.
-func rerun(ctx context.Context, outputCap int, via []string, holdBy func(*os.Process) (holder, error), grace time.Duration, args []string) (code int, out []byte, err error) {
+// rerunHow is what makes a rerun more than Rerun's, each when set: via, the wrapper's command line,
+// which the child's follows (RerunVia); holdBy, which holds the child for its interrupt
+// (RerunInterrupted); and peak, where the child's peak resident set size goes (RerunPeak).
+type rerunHow struct {
+	via    []string
+	holdBy func(*os.Process) (holder, error)
+	peak   *int64
+}
+
+// rerun is Rerun, and RerunVia, RerunInterrupted or RerunPeak as how says. The child's -test.timeout
+// is what is left of ctx's deadline and grace, childGrace but in this package's own row of it.
+func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration, args []string) (code int, out []byte, err error) {
+	via, holdBy, peak := how.via, how.holdBy, how.peak
 	deadline, ok := ctx.Deadline()
 	if !ok {
 		return -1, nil, fmt.Errorf("%w: its context has no deadline, and a child is never left to run unbounded", ErrRefused)
@@ -195,6 +219,12 @@ func rerun(ctx context.Context, outputCap int, via []string, holdBy func(*os.Pro
 	if err := cmd.Start(); err != nil {
 		return -1, nil, err
 	}
+	var readPeak func(*os.ProcessState) (int64, error)
+	var peakErr error
+	if peak != nil {
+		// Held here, before Wait, so the child's figure can still be read once it has ended.
+		readPeak, peakErr = holdPeak(cmd.Process)
+	}
 	waited := make(chan struct{})
 	var sent bool
 	var wg sync.WaitGroup
@@ -212,6 +242,9 @@ func rerun(ctx context.Context, outputCap int, via []string, holdBy func(*os.Pro
 	err = cmd.Wait()
 	close(waited)
 	wg.Wait()
+	if readPeak != nil {
+		*peak, peakErr = readPeak(cmd.ProcessState)
+	}
 	out = append(stdout.b, stderr.b...)
 	switch cause := context.Cause(ctx); {
 	case errors.Is(cause, ErrOutputCap):
@@ -224,6 +257,9 @@ func rerun(ctx context.Context, outputCap int, via []string, holdBy func(*os.Pro
 	code, err = exited(cmd, err)
 	if holdBy != nil && !sent && err == nil {
 		return code, out, fmt.Errorf("%w: it ended before it said it was ready", ErrNotInterrupted)
+	}
+	if err == nil && peakErr != nil {
+		return code, out, peakErr
 	}
 	return code, out, err
 }
