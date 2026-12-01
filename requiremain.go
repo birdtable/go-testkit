@@ -34,6 +34,28 @@ func mainSystems() []string {
 	return []string{"darwin", "linux", "windows"}
 }
 
+// ListAsHost makes RequireMain list the packages as the host does: once, for the host's GOOS and
+// GOARCH, with cgo on (CGO_ENABLED=1), in place of darwin, linux and windows on amd64 with cgo off.
+// A module whose package imports one built only with cgo, a wrapper of a C library with no pure Go
+// fallback say, is listed with it so, and its TestMain is checked; with cgo off go list cannot list it,
+// and RequireMain fails it with go's error. The listing builds nothing and runs no C compiler: cgo on
+// says only which files are read. What it costs: a TestMain that only another system builds is not
+// checked, so a module run on each system checks each system's. Only RequireMain reads it: Main and
+// Isolate take it, under which RequireMain lists so, and it changes nothing else of either.
+func ListAsHost() Option {
+	return func(c *conf) { c.host = true }
+}
+
+// listings are the systems RequireMain lists the packages for under c, and the go settings for each
+// beside its GOOS: mainSystems on amd64 with cgo off, or under ListAsHost the host's system alone with
+// its own GOARCH, which an empty GOARCH gives, and cgo on.
+func listings(c conf) (systems []string, env []string) {
+	if c.host {
+		return []string{hostOS()}, []string{"GOARCH=", "CGO_ENABLED=1"}
+	}
+	return mainSystems(), []string{"GOARCH=amd64", "CGO_ENABLED=0"}
+}
+
 // RequireMain fails t for each package of the module the test runs in that has tests and whose
 // TestMain does not call Main, so no package's tests run in the person's environment because its
 // TestMain was left out. Put one test that calls it at the module's root:
@@ -46,7 +68,8 @@ func mainSystems() []string {
 // the module. It lists them with go list -e -json once for each of darwin, linux and windows, by GOOS
 // with GOARCH=amd64 whatever the host's and cgo off, so a file named for one architecture, or built
 // only with cgo, is read alike on every host, and builds nothing, in the clean environment and with GOWORK=off, so the module's own go.mod
-// decides what it reads. A package a pattern names that a system builds no file of is nothing to
+// decides what it reads. Under a Main or Isolate given ListAsHost it lists them once, as the host
+// does, with cgo on, so a package that imports one built only with cgo is checked. A package a pattern names that a system builds no file of is nothing to
 // check on that system, as ./... leaves it out. Under GoOffline go list reads only the module cache,
 // and a module the cache lacks fails t with go's error, at the import that needs it, which the
 // failure names.
@@ -73,7 +96,8 @@ func mainSystems() []string {
 // and where go list fails or reports an error for a package it lists.
 func RequireMain(t testing.TB, patterns ...string) {
 	t.Helper()
-	if inForce().set == nil {
+	in := inForce()
+	if in.set == nil {
 		t.Fatalf("testkit: RequireMain: no Isolate is in force, and go list would read the person's settings")
 	}
 	if len(patterns) == 0 {
@@ -89,15 +113,11 @@ func RequireMain(t testing.TB, patterns ...string) {
 		t.Fatalf("testkit: RequireMain: the test's folder has no go.mod above it")
 	}
 	var found findings
-	for _, goos := range mainSystems() {
-		pkgs, err := listFor(t.Context(), root, goos, patterns)
-		if err != nil {
-			t.Fatalf("testkit: RequireMain: go list for %s: %v", goos, err)
-		}
-		for _, p := range pkgs {
-			for _, v := range checkMain(root, p) {
-				found.add(p.ImportPath, goos, v)
-			}
+	systems, env := listings(in.conf)
+	for _, goos := range systems {
+		checked := found.check(t, root, goos, append([]string{"GOOS=" + goos}, env...), patterns)
+		if in.conf.host {
+			t.Logf("testkit: RequireMain: listed as the host, %s with cgo on, and checked %d packages whose TestMain calls Main: %s", goos, len(checked), strings.Join(checked, ", "))
 		}
 	}
 	for _, f := range found {
@@ -152,11 +172,11 @@ func goErr(root string, e *listErr) string {
 	return at
 }
 
-// listFor is what go list -e -json prints for patterns, run in the folder root for the system goos,
-// with GOARCH=amd64 and cgo off, in the clean environment with GOWORK=off.
-func listFor(ctx context.Context, root, goos string, patterns []string) ([]listedPkg, error) {
+// listFor is what go list -e -json prints for patterns, run in the folder root with the go settings
+// env, a GOOS among them, in the clean environment with GOWORK=off.
+func listFor(ctx context.Context, root string, env, patterns []string) ([]listedPkg, error) {
 	cmd := exec.CommandContext(ctx, "go", append([]string{"list", "-e", "-json"}, patterns...)...) //nolint:gosec // G204: go, with the caller's patterns, none of which starts with -
-	cmd.Dir, cmd.Env = root, append(Clean(os.Environ()), "GOOS="+goos, "GOARCH=amd64", "CGO_ENABLED=0", "GOWORK=off")
+	cmd.Dir, cmd.Env = root, append(append(Clean(os.Environ()), env...), "GOWORK=off")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -349,6 +369,28 @@ type finding struct {
 	pkg, text string
 	optOut    bool
 	systems   []string
+}
+
+// check lists patterns in root with the go settings env, for the system goos, and adds what checkMain
+// finds of each package to fs. It returns each package with tests that it found nothing of: those whose
+// TestMain calls Main. It fails t where go list fails.
+func (fs *findings) check(t testing.TB, root, goos string, env, patterns []string) []string {
+	t.Helper()
+	pkgs, err := listFor(t.Context(), root, env, patterns)
+	if err != nil {
+		t.Fatalf("testkit: RequireMain: go list for %s: %v", goos, err)
+	}
+	var checked []string
+	for _, p := range pkgs {
+		vs := checkMain(root, p)
+		for _, v := range vs {
+			fs.add(p.ImportPath, goos, v)
+		}
+		if len(vs) == 0 && len(p.TestGoFiles)+len(p.XTestGoFiles) != 0 {
+			checked = append(checked, p.ImportPath)
+		}
+	}
+	return checked
 }
 
 // add adds v, found of pkg on goos, to the finding of pkg with v's text, or as a new one.

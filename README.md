@@ -70,6 +70,8 @@ To be sure no package is left out, add one test at the module's root that calls
 `testkit.RequireMain(t)`. It fails each package with tests whose `TestMain` does not call `Main`, on
 Linux, macOS and Windows alike. A package that cannot call it opts out with a
 `//testkit:unisolated <reason>` line in one of its test files.
+A module whose package imports one built only with cgo passes `testkit.ListAsHost()` to `Main`, and
+`RequireMain` then lists as the host does, with cgo on.
 
 ## What's inside
 

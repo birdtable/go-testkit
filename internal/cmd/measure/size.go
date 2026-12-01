@@ -359,7 +359,12 @@ import (
 // (Maxrss's unit: bytes on macOS, KiB on Linux and the BSDs) and peak_windows.go 54 (a handle held
 // from the start and K32GetProcessMemoryInfo's PeakWorkingSetSize after the wait). 10131 is 1.2% over
 // v0.11.0's 10008.
-const Ceiling = 10131
+//
+// Raised by 43 to 10174, by measure, for ListAsHost, a RequireMain that lists a package whose
+// dependency is built only with cgo: requiremain.go 42 (ListAsHost and its doc, listings, and
+// findings.check, which lists one system and returns what a host listing logs as checked) and
+// testkit.go 1 (conf's host). 10174 is 1.7% over v0.11.0's 10008.
+const Ceiling = 10174
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
