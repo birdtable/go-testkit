@@ -143,8 +143,7 @@ runs one, and `Build` and `BuildAt` refuse a `RerunEnv`, as only a `Rerun` calls
 sandbox, set on the test process with `sandbox_init`. On Linux the test binary reruns in a user and
 network namespace of its own, with only loopback up, and every start of the test binary inside it,
 a fuzz worker or a helper child started by `os/exec`, stays inside. The guard is tested on macOS arm64 and Linux
-amd64. On macOS amd64 it is not tested: it is vetted by CI on every pull request, and built by the
-push tier.
+amd64. On macOS amd64 it is not tested: it is built and vetted by CI on every pull request.
 
 Where the guard cannot be set, no test runs, and Main's error says why. `NoNetwork("windows")` names
 a system where you accept running the tests with the network open. There Main prints one line to
@@ -298,9 +297,10 @@ a later request in the test rides it with no dial, so `Dials` neither counts nor
 
 ## Systems
 
-Each release is tested on macOS (arm64), Linux (amd64) and Windows (amd64), and built and vetted
-for arm64 on Linux and Windows. AIX, illumos and Solaris are built, vetted and linted too, and no
-test runs there.
+Each release is tested by CI at its tagged commit, on GitHub's runners macos-latest (macOS arm64),
+ubuntu-latest (Linux amd64) and windows-latest (Windows amd64). macOS on amd64, and Linux and
+Windows on arm64, are built and vetted, not tested. AIX, illumos and Solaris are built, vetted and
+linted, not tested.
 
 Where a system cannot do something, go-testkit skips the test with a named reason, and never fails
 it. The main ones:
