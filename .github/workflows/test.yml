@@ -36,7 +36,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Linux and Windows on amd64 and on arm64, each arm64 row with its amd64 row's steps and
+        # timeout, and macOS, whose runner is arm64.
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -106,10 +108,17 @@ jobs:
       # go test runs as the release tier runs it, with the race detector, in shuffled order and never
       # from the test cache, and writes its events as JSON for the step after it to count. Each of
       # the three modules runs whether or not one before it failed, and the step is red if any did.
+      # -race is on where Go has a race detector for the system go env names, the list of the
+      # Taskfile's RACE (Go's own, internal/platform's RaceDetectorSupported in go1.27), and cgo is
+      # on. windows-11-arm has cgo on and no race detector, so it runs the tests without -race.
       - name: go test
         id: test
         run: |
-          race=-race
+          race=
+          case "$(go env GOOS)/$(go env GOARCH)" in
+            linux/amd64|linux/arm64|linux/loong64|linux/ppc64le|linux/riscv64|linux/s390x) race=-race ;;
+            darwin/amd64|darwin/arm64|freebsd/amd64|netbsd/amd64|windows/amd64) race=-race ;;
+          esac
           if [ "$(go env CGO_ENABLED)" != 1 ]; then
             race=
           fi
@@ -148,7 +157,8 @@ jobs:
   # library advisory can reach one system alone (GO-2026-6604 reached Windows alone), and govulncheck
   # reads the files GOOS and GOARCH select, as go build does, so each system has a job of its own,
   # on Linux: linux/amd64, darwin/arm64 and windows/amd64, the systems and architectures of the
-  # test job's runners. None of the three modules has a cgo file for darwin or windows, and darwin's
+  # test job's first three runners. Its arm64 runners for Linux and Windows have no row of their own
+  # here. None of the three modules has a cgo file for darwin or windows, and darwin's
   # standard library reads the same files with cgo on or off, so the job reads what a run on a Mac
   # or on Windows read.
   govulncheck:
@@ -223,7 +233,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # Linux and Windows on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
+        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:

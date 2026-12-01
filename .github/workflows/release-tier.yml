@@ -25,8 +25,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One macOS job: the organization's repositories share five hosted macOS jobs at once.
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # One macOS job: the organization's repositories share five hosted macOS jobs at once. Linux
+        # and Windows run on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
     # About three times the slowest job of the first green run, windows-latest's 12m35s: the cap
     # that holds a hosted runner, which has no budget row in budgets.yaml.
