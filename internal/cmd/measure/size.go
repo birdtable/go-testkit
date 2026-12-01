@@ -351,7 +351,12 @@ import (
 // apidiff has the gate write the run's own error, with the gate's cancellation where that stopped it,
 // and apidiff is built for the host whatever GOOS and GOARCH the caller set). 10008 is 4.9% over
 // v0.10.0's 9545, under the 5% line of 10022.
-const Ceiling = 10008
+//
+// Raised by 43 to 10051, by measure, for ListAsHost, a RequireMain that lists a package whose
+// dependency is built only with cgo: requiremain.go 42 (ListAsHost and its doc, listings, and
+// findings.check, which lists one system and returns what a host listing logs as checked) and
+// testkit.go 1 (conf's host). 10051 is 0.4% over v0.11.0's 10008.
+const Ceiling = 10051
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

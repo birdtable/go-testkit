@@ -147,6 +147,7 @@ type conf struct {
 
 	offline bool // the settings of offline win over the run's, a Keep and a Drop (GoOffline)
 	guard   bool // a NoNetwork is among the options, whose guard only Main's Before sets, so mainOnly refuses it
+	host    bool // RequireMain lists the packages as the host does, with cgo on (ListAsHost)
 
 	self []string // the names SelfOnPath links the test binary under in the folder Isolate makes
 }
