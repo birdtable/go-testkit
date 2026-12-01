@@ -108,10 +108,17 @@ jobs:
       # go test runs as the release tier runs it, with the race detector, in shuffled order and never
       # from the test cache, and writes its events as JSON for the step after it to count. Each of
       # the three modules runs whether or not one before it failed, and the step is red if any did.
+      # -race is on where Go has a race detector for the system go env names, the list of the
+      # Taskfile's RACE (Go's own, internal/platform's RaceDetectorSupported in go1.27), and cgo is
+      # on. windows-11-arm has cgo on and no race detector, so it runs the tests without -race.
       - name: go test
         id: test
         run: |
-          race=-race
+          race=
+          case "$(go env GOOS)/$(go env GOARCH)" in
+            linux/amd64|linux/arm64|linux/loong64|linux/ppc64le|linux/riscv64|linux/s390x) race=-race ;;
+            darwin/amd64|darwin/arm64|freebsd/amd64|netbsd/amd64|windows/amd64) race=-race ;;
+          esac
           if [ "$(go env CGO_ENABLED)" != 1 ]; then
             race=
           fi
