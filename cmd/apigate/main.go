@@ -5,9 +5,10 @@
 //	go run github.com/birdtable/go-testkit/cmd/apigate
 //	go run ./cmd/apigate -dir taskfile
 //
-// apidiff, built from the repository's tools/apidiff.mod, writes the module's export data once per
-// system, darwin, linux and windows, all from this host with GOOS set and cgo off. Three things are then
-// held, and each that fails says so; the gate is red if any fails:
+// apidiff, built from the repository's tools/apidiff.mod by go build -o into the gate's own folder, so
+// that gates run at once on one build cache never share a program there, writes the module's export
+// data once per system, darwin, linux and windows, all from this host with GOOS set and cgo off. Three
+// things are then held, and each that fails says so; the gate is red if any fails:
 //
 //  1. The systems alike. apidiff's full report from darwin to linux and from darwin to windows, each
 //     line led by the system and a tab, equals api/systems.txt less its # lines. The full report, not
@@ -184,6 +185,9 @@ func (g *gate) run() (red bool, err error) {
 		g.say("api: the gate's own folder could not be written: %v", err)
 		return false, errStop
 	}
+	if err := g.build(); err != nil {
+		return false, err
+	}
 	for _, goos := range systems {
 		if !g.exportData(g.dir, goos, goos+".exp", nil) {
 			g.say("api: apidiff cannot write the module's export data for %s, so nothing is held", goos)
@@ -206,8 +210,7 @@ func (g *gate) run() (red bool, err error) {
 }
 
 // find leaves git's repository variables out of the gate's environment, then sets the repository's
-// top, the module's folder below it, and apidiff, built from tools/apidiff.mod at the top for the
-// system and architecture the gate runs on, whatever GOOS and GOARCH the caller set.
+// top and the module's folder below it.
 func (g *gate) find() error {
 	c := g.command(g.dir, nil, "git", "rev-parse", "--local-env-vars")
 	c.Stderr = g.errOut
@@ -227,15 +230,33 @@ func (g *gate) find() error {
 	}
 	g.top = filepath.Join(g.dir, filepath.FromSlash(parts[0]))
 	g.folder = parts[1]
+	return nil
+}
+
+// build sets apidiff, built from tools/apidiff.mod at the top into the gate's own folder by go build
+// -o, for the system and architecture the gate runs on, whatever GOOS and GOARCH the caller set. Not
+// by go tool -n: go tool keeps the program it links in the build cache, in a folder of its own that
+// holds the one file. Two go commands that link it at once on a cold cache both make that folder,
+// and one of them can read the folder before the other has written the file in it, and names
+// "DO NOT USE - invalid binary cache entry", which the gate then ran as apidiff, red with nothing
+// held. go build -o keeps no program in the cache, only packages, whose writes at once are safe.
+func (g *gate) build() error {
 	host := []string{"CGO_ENABLED=0", "GOWORK=off", "GOOS=" + runtime.GOOS, "GOARCH=" + runtime.GOARCH} //nolint:forbidigo // arch.ports.1: names the host to go for apidiff's build, not branched on
-	c = g.command(g.top, host, "go", "tool", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-n", "apidiff")
+	c := g.command(g.top, host, "go", "env", "GOEXE")
 	c.Stderr = g.errOut
-	b, err = c.Output()
+	b, err := c.Output()
 	if err != nil {
+		g.say("api: go cannot name the host's executable suffix, so apidiff cannot be built: %v", g.runError(err))
+		return errStop
+	}
+	bin := g.path("apidiff" + strings.TrimSpace(string(b)))
+	c = g.command(g.top, host, "go", "build", "-modfile="+filepath.Join("tools", "apidiff.mod"), "-o", bin, "golang.org/x/exp/cmd/apidiff")
+	c.Stderr = g.errOut
+	if err := c.Run(); err != nil {
 		g.say("api: apidiff could not be built from tools/apidiff.mod: %v", g.runError(err))
 		return errStop
 	}
-	g.bin = strings.TrimSpace(string(b))
+	g.bin = bin
 	return nil
 }
 
