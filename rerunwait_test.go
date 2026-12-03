@@ -3,11 +3,13 @@ package testkit
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -21,13 +23,14 @@ const spillBytes = 2 << 20
 const leaveAndExit, leaveAndHang = "leave a grandchild and exit", "leave a grandchild and hang"
 
 // holdWord, as the first argument and with two file paths after it, makes this test binary the
-// grandchild leaveAGrandchild starts: it holds the stdout and stderr it was started with, writes the
-// first file, waits for the second, or helperLimit, and exits 0, printing nothing.
+// grandchild leaveAGrandchild starts: it holds the stdout and stderr it was started with, writes its
+// pid to the first file, waits for the second, or helperLimit, and exits 0, printing nothing.
 const holdWord = "testkit-hold"
 
-// holdPipes is that grandchild: 0, or 2 when it could not write its ready file.
+// holdPipes is that grandchild: 0, or 2 when it could not write its ready file. The pid is written
+// whole before the ready file is there, so a reader never finds it empty.
 func holdPipes(ready, release string) int {
-	if os.WriteFile(ready, nil, 0o600) != nil {
+	if os.WriteFile(ready+".tmp", []byte(strconv.Itoa(os.Getpid())), 0o600) != nil || os.Rename(ready+".tmp", ready) != nil {
 		return 2
 	}
 	limit, stop := context.WithTimeout(context.Background(), helperLimit)
@@ -48,6 +51,28 @@ func awaitFile(ctx context.Context, path string) bool {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+}
+
+// awaitGone is nil once the process whose pid the file at ready holds has ended, or why not before ctx
+// ends, by waitGone, as no process of the test is its parent.
+func awaitGone(ctx context.Context, ready string) error {
+	b, err := os.ReadFile(ready)
+	if err != nil {
+		return err
+	}
+	pid, err := strconv.Atoi(string(b))
+	if err != nil {
+		return err
+	}
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return nil //nolint:nilerr // Windows opens no process that has ended
+	}
+	defer p.Release()
+	if !waitGone(ctx, p) {
+		return fmt.Errorf("the grandchild, pid %d, is still running after its release: %w", pid, ctx.Err())
+	}
+	return nil
 }
 
 // writerFunc is a func as an io.Writer.
@@ -87,7 +112,9 @@ func TestARerunChildsOutputIsAllReadThoughItsCopyRunsSecondsPastItsExit(t *testi
 // TestARerunReturnsWithinItsWaitDelayOfAGrandchildHoldingThePipes: under a run given RerunWaitDelay, a
 // child that exits 0 and leaves a grandchild holding its pipes has code 0 and exec.ErrWaitDelay, and
 // one its ctx ends with such a grandchild has code -1 and ErrEnded; each Rerun returns within the
-// delay and a margin of the child's end. The grandchild is let go at the end, or past the bound.
+// delay and a margin of the child's end. The grandchild is let go at the end, or past the bound, and
+// the row waits for it to end before its folder is removed: one left running holds the test binary
+// open, which Windows then cannot delete.
 //
 // What it costs when this fails: a helper whose own child outlives it holds the test, and with no
 // delay at all holds it for good (go-testkit#88).
@@ -98,7 +125,26 @@ func TestARerunReturnsWithinItsWaitDelayOfAGrandchildHoldingThePipes(t *testing.
 		dir := t.TempDir()
 		ready, release := filepath.Join(dir, "ready"), filepath.Join(dir, "release")
 		let := func() { _ = os.WriteFile(release, nil, 0o600) }
-		t.Cleanup(let)
+		freed := false
+		free := func() error { // lets the grandchild go and waits for its end; registered after dir, so it runs before dir's removal
+			freed = true
+			if err := os.WriteFile(release, nil, 0o600); err != nil {
+				return err
+			}
+			if _, err := os.Stat(ready); err != nil {
+				return nil //nolint:nilerr // no ready file: no grandchild ran
+			}
+			limit, stop := context.WithTimeout(context.Background(), bound)
+			defer stop()
+			return awaitGone(limit, ready)
+		}
+		t.Cleanup(func() {
+			if !freed {
+				if err := free(); err != nil {
+					t.Errorf("%s: %v", mode, err)
+				}
+			}
+		})
 		var code int
 		var out []byte
 		var err error
@@ -130,7 +176,9 @@ func TestARerunReturnsWithinItsWaitDelayOfAGrandchildHoldingThePipes(t *testing.
 			took = returned.Sub(ended)
 			return 0
 		}), os.Environ(), []Option{RerunWaitDelay(delay)})
-		let()
+		if err := free(); err != nil {
+			t.Errorf("%s: %v", mode, err)
+		}
 		if ran != 0 || runErr != nil {
 			t.Fatalf("run with RerunWaitDelay: code %d, %v", ran, runErr)
 		}
