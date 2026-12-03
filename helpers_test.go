@@ -32,7 +32,13 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 	// Rerun. A parent killed first ends none of them, so each also ends at the helper's own limit.
 	limit, stop := context.WithTimeout(t.Context(), helperLimit)
 	defer stop()
+	if len(args) == 2 && (args[0] == leaveAndExit || args[0] == leaveAndHang) {
+		leaveAGrandchild(t, limit, args[0] == leaveAndHang, args[1])
+		return
+	}
 	switch strings.Join(args, " ") {
+	case "spill":
+		spill(t)
 	case "kill":
 		self, err := os.FindProcess(os.Getpid())
 		if err == nil {

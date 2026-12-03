@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -43,6 +44,36 @@ func wrap(argv []string) int {
 	return 0
 }
 
+// spill is the helper's "spill": spillBytes written at once, past any pipe's buffer, so the parent's
+// copy is still reading when the child ends.
+func spill(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stdout.WriteString(strings.Repeat("x", spillBytes) + "\n"); err != nil {
+		t.Fatalf("writing the spill: %v", err)
+	}
+}
+
+// leaveAGrandchild starts this test binary as a grandchild that holds the child's stdout and stderr
+// until the release file in dir is there, waits for the grandchild's ready file in dir, and then
+// returns, so the child exits 0, or with hang waits for its parent to end it.
+func leaveAGrandchild(t *testing.T, limit context.Context, hang bool, dir string) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := filepath.Join(dir, "ready")
+	g := exec.Command(self, holdWord, ready, filepath.Join(dir, "release")) //nolint:gosec,noctx // this test binary, which exits when the test writes the release file, or at helperLimit
+	g.Stdout, g.Stderr = os.Stdout, os.Stderr
+	if err := g.Start(); err != nil {
+		t.Fatalf("starting the grandchild: %v", err)
+	}
+	if !awaitFile(limit, ready) || hang {
+		<-limit.Done()
+		outlived(t)
+	}
+}
+
 // abandonWord, as the first argument and with a file path after it, makes this test binary a wrapper
 // that leaves its child behind: it starts the command line after the path with its stdout and stderr
 // in that file, and exits 0 at once, so the child outlives the parent that was to end it, as a child
@@ -79,6 +110,9 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) > 2 && os.Args[1] == dialWord {
 		os.Exit(dialChild(os.Args[2]))
+	}
+	if len(os.Args) > 3 && os.Args[1] == holdWord {
+		os.Exit(holdPipes(os.Args[2], os.Args[3]))
 	}
 	if out := os.Getenv(childName); out != "" {
 		if err := os.WriteFile(out, []byte(strings.Join(os.Environ(), "\x00")), 0o600); err != nil {

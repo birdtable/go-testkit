@@ -376,7 +376,14 @@ import (
 // gate's own folder, not by go tool -n, so two gates at once on a cold build cache never run go's
 // empty cache entry as apidiff: main.go 21 (build, its doc and its read of go env GOEXE, its call in
 // run, and the package doc's line). 10314 is 1.4% over v0.12.0's 10174.
-const Ceiling = 10314
+//
+// Raised by 40 to 10354, by measure, for go-testkit#88, a Rerun child's wait for its output bounded
+// on every path, 30 s by default, and RerunWaitDelay, a new name its issue wrote, the rise approved
+// before the push: rerun.go 33 (RerunWaitDelay and its doc, conf.waitDelay, the WaitDelay kept on
+// every path and read from the conf in force, the test's seam on the child's stdout, and Rerun's and
+// RerunVia's doc of the wait) and testkit.go 7 (conf's field, mainOnly's case and isolate's refusal of
+// a delay of 0 or less). 10354 is 0.4% over v0.13.0's 10314.
+const Ceiling = 10354
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
