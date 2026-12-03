@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/birdtable/go-testkit/internal/homevars"
 )
@@ -142,8 +143,9 @@ type conf struct {
 	keep []string // exact names that do not leak, though kept does not hold them
 	drop []string // name prefixes that leak, though kept or a Keep would hold them
 
-	before   []func(start []string) (code int, done bool, err error) // what Main runs before it isolates (Before)
-	rerunEnv []func() []string                                       // what a Rerun's child is given beside Clean's (RerunEnv)
+	before     []func(start []string) (code int, done bool, err error) // what Main runs before it isolates (Before)
+	rerunEnv   []func() []string                                       // what a Rerun's child is given beside Clean's (RerunEnv)
+	waitDelays []time.Duration                                         // each RerunWaitDelay's delay, in order; the last is in force
 
 	offline bool // the settings of offline win over the run's, a Keep and a Drop (GoOffline)
 	guard   bool // a NoNetwork is among the options, whose guard only Main's Before sets, so mainOnly refuses it
@@ -413,8 +415,8 @@ func Isolate(opts ...Option) (restore func() error, err error) {
 // mainOnly is fn's refusal of opts where they hold an option fn would otherwise ignore, as only Main
 // acts on it, or nil where they hold none. It reads the conf's flags: guard, which NoNetwork sets; a
 // Before's hook, which only Main runs; and a RerunEnv's hook, which a Rerun under Main or Isolate
-// alone calls, so it is refused by every fn but Isolate. NoNetwork holds a Before and a RerunEnv, and
-// is named for itself; a containment is a Before.
+// alone calls, so it is refused by every fn but Isolate, as are a RerunWaitDelay and a SelfOnPath.
+// NoNetwork holds a Before and a RerunEnv, and is named for itself; a containment is a Before.
 func mainOnly(fn string, opts []Option) error {
 	c := confOf(opts)
 	var name, why string
@@ -425,6 +427,8 @@ func mainOnly(fn string, opts []Option) error {
 		name, why = "Before", "runs no Before, so a containment, or any other Before, would not run; give it to Main"
 	case len(c.rerunEnv) > 0 && fn != "Isolate":
 		name, why = "RerunEnv", "starts no Rerun, so it would add nothing; give it to Main or Isolate"
+	case len(c.waitDelays) > 0 && fn != "Isolate":
+		name, why = "RerunWaitDelay", "starts no Rerun, so it would bound nothing; give it to Main or Isolate"
 	case len(c.self) > 0 && fn != "Isolate":
 		name, why = "SelfOnPath", "makes no folder of its own, so it would put nothing on PATH; give it to Main or Isolate"
 	default:
@@ -439,6 +443,9 @@ func mainOnly(fn string, opts []Option) error {
 func isolate(start []string, opts []Option) (func() error, error) {
 	before, prev, prevMade := os.Environ(), active, made
 	c := confOf(opts)
+	if d, ok := c.waitDelay(); !ok {
+		return nil, fmt.Errorf("RerunWaitDelay was given %s, and a Rerun's wait for its child's output is always bounded, so its delay is more than 0", d)
+	}
 	dirs, err := goSettings(start)
 	if err != nil {
 		return nil, err

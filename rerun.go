@@ -62,7 +62,10 @@ const readyLine = "testkit: the rerun child is ready for its interrupt"
 // that failed is no error here. A child that a signal killed has code -1 and, as its err, its own
 // *exec.ExitError, from which Signal reads the signal. A child ended by its deadline or ctx has code -1
 // and an error that is ErrEnded; one that wrote past outputCap is ended, with code -1, what it wrote up
-// to the cap, and an error that is ErrOutputCap; any other error is a child that could not be started.
+// to the cap, and an error that is ErrOutputCap. Once the child ends Rerun reads what is left of its
+// output for at most RerunWaitDelay's delay, 30 s by default, then closes the pipes: a child that exited
+// 0 with a grandchild still holding them has code 0 and an error that is exec.ErrWaitDelay. Any other
+// error is a child that could not be started.
 //
 // The child is this binary, as the system names it to os.Executable, and runs one test of it, never
 // what a caller names: every other argument is a literal, and args go by the environment. Its
@@ -136,8 +139,8 @@ func RerunViaPeaks(ctx context.Context, outputCap int, wrapper []string, args ..
 // besides is its own. Its results are Rerun's, read from the wrapper: its code, what it and the child
 // printed, and a deadline or cap that ends the wrapper. The deadline ends the wrapper alone: one that
 // does not pass the kill on leaves the child running past it, until the child's own timeout ends it 10 s
-// later, and RerunVia still returns a second after the deadline, when the pipes are closed. The wrapper
-// owns its child's end.
+// later, and RerunVia still returns RerunWaitDelay's delay after the deadline, when the pipes are
+// closed. The wrapper owns its child's end.
 func RerunVia(ctx context.Context, outputCap int, wrapper []string, args ...string) (code int, out []byte, err error) {
 	if err := refusedWrapper(wrapper); err != nil {
 		return -1, nil, err
@@ -218,11 +221,35 @@ func readyTo(w io.Writer) error {
 
 // rerunHow is what makes a rerun more than Rerun's, each when set: via, the wrapper's command line,
 // which the child's follows (RerunVia); holdBy, which holds the child for its interrupt
-// (RerunInterrupted); and peak, where the child's Peaks go (RerunPeaks and RerunViaPeaks).
+// (RerunInterrupted); peak, where the child's Peaks go (RerunPeaks and RerunViaPeaks); and slowOut,
+// set by this package's tests alone, which wraps the writer the child's stdout is copied to.
 type rerunHow struct {
-	via    []string
-	holdBy func(*os.Process) (holder, error)
-	peak   *Peaks
+	via     []string
+	holdBy  func(*os.Process) (holder, error)
+	peak    *Peaks
+	slowOut func(io.Writer) io.Writer
+}
+
+// RerunWaitDelay sets how long every Rerun variant reads what is left of a child's output once the child
+// has ended, or its deadline or ctx has ended it, before it closes the pipes: so a grandchild the child
+// left holding them holds the Rerun at most d. It holds while the isolation of the Main or Isolate
+// given it is in force, as RerunEnv does; with none, the delay is 30 s, and of two the last wins. A d of
+// 0 or less is refused by Main and Isolate, naming it, as no setting takes the bound away; Build and
+// BuildAt refuse it, as a run of the binary is no Rerun.
+func RerunWaitDelay(d time.Duration) Option {
+	return func(c *conf) { c.waitDelays = append(c.waitDelays, d) }
+}
+
+// waitDelay is the delay of c's last RerunWaitDelay, 30 s where it has none; or, with ok false, the
+// first that is 0 or less, which isolate refuses.
+func (c conf) waitDelay() (d time.Duration, ok bool) {
+	d = 30 * time.Second
+	for _, d = range c.waitDelays {
+		if d <= 0 {
+			return d, false
+		}
+	}
+	return d, true
 }
 
 // rerun is Rerun, and RerunVia, RerunInterrupted or RerunPeaks as how says. The child's -test.timeout
@@ -251,17 +278,23 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	timeout := max(time.Until(deadline), 0) + grace
 	argv := append(slices.Clone(via), self, "-test.run="+helperRun, "-test.count=1", "-test.v", "-test.timeout="+timeout.String())
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // this test binary itself, with literal arguments, or behind the caller's wrapper named by an absolute path
-	cmd.Env, err = childEnv(inForce(), os.Environ(), string(given))
+	in := inForce()
+	cmd.Env, err = childEnv(in, os.Environ(), string(given))
 	if err != nil {
 		return -1, nil, err
 	}
-	cmd.WaitDelay = time.Second
+	// Kept on every path, a clean exit's too: os/exec starts the timer when the child exits, and with
+	// none a grandchild holding the pipe would hold Wait for good.
+	cmd.WaitDelay, _ = in.conf.waitDelay() // a refused delay never reaches active: isolate refused it
 	stdout, stderr := &capped{limit: outputCap, end: cancel}, &capped{limit: outputCap, end: cancel}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	said := &ready{seen: make(chan struct{})}
 	if holdBy != nil {
 		cmd.Stdout = io.MultiWriter(stdout, said)
 		ownGroup(cmd)
+	}
+	if how.slowOut != nil {
+		cmd.Stdout = how.slowOut(cmd.Stdout)
 	}
 	if err := cmd.Start(); err != nil {
 		return -1, nil, err
