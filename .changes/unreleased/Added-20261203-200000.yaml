@@ -1,3 +1,0 @@
-kind: Added
-body: 'testkit: `RerunWaitDelay(d)`, an option of `Main` and `Isolate`, sets how long `Rerun`, `RerunPeak`, `RerunPeaks`, `RerunVia`, `RerunViaPeaks` and `RerunInterrupted` read the rest of a child''s output once the child has ended, or its deadline or context has ended it, before they close the pipes; with none it is 30 s, and of two the last wins. It holds while the isolation of the `Main` or `Isolate` given it is in force, as `RerunEnv` does. A d of 0 or less is refused by `Main` and `Isolate`, naming it, and no test runs, as no setting takes the bound away; `Build` and `BuildAt` refuse it, as a run of the binary is no `Rerun`. The signatures of the `Rerun` variants are unchanged. Experimental.'
-time: 2026-12-03T20:00:00.000000+00:00
