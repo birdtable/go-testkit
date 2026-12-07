@@ -22,9 +22,11 @@ const ownPrefix = "testkit-"
 // kept is the safe default of what the tests keep from the environment they were started in, which
 // Keep adds to and Drop takes from: the path, the Go runtime's own knobs, what Windows needs to start
 // a process, what Rerun hands its child (helperVar), which Helper reads only in a child's run, and
-// the second account the host set up for the tests (OtherAccountVar), which OtherAccount reads.
+// the second account the host set up for the tests (OtherAccountVar), which OtherAccount reads, and
+// the folder through which an Isolate hands Build's programs to the test processes it starts
+// (buildsVar), which an Isolate's child takes from only where this account alone can write it.
 func kept() []string {
-	return []string{"PATH", "GORACE", "GOTRACEBACK", "GODEBUG", "GOCOVERDIR", "SYSTEMROOT", "COMSPEC", "PROGRAMDATA", helperVar, OtherAccountVar}
+	return []string{"PATH", "GORACE", "GOTRACEBACK", "GODEBUG", "GOCOVERDIR", "SYSTEMROOT", "COMSPEC", "PROGRAMDATA", helperVar, OtherAccountVar, buildsVar}
 }
 
 // homes is every variable that names a folder of the person's, pointed at a folder of the tests':
@@ -441,7 +443,7 @@ func mainOnly(fn string, opts []Option) error {
 // in Isolate is its own. It sets active to the conf the options build only once the environment is
 // made, so a failure leaves the conf of the Isolate that was in force, and restore puts that back.
 func isolate(start []string, opts []Option) (func() error, error) {
-	before, prev, prevMade := os.Environ(), active, made
+	before, prev, prevMade, prevHand := os.Environ(), active, made, hand
 	c := confOf(opts)
 	if d, ok := c.waitDelay(); !ok {
 		return nil, fmt.Errorf("RerunWaitDelay was given %s, and a Rerun's wait for its child's output is always bounded, so its delay is more than 0", d)
@@ -480,15 +482,19 @@ func isolate(start []string, opts []Option) (func() error, error) {
 	if err == nil {
 		err = selfOnPath(filepath.Join(own, "bin"), c.self, os.Symlink)
 	}
+	var h handoff
+	if err == nil {
+		h, err = handFor(own, prevHand)
+	}
 	if err != nil {
 		return nil, errors.Join(err, replace(before, nil), os.RemoveAll(own))
 	}
-	active, made = c, own
+	active, made, hand = c, own, h
 	var once sync.Once
 	return func() error {
 		var err error
 		once.Do(func() {
-			active, made = prev, prevMade
+			active, made, hand = prev, prevMade, prevHand
 			err = errors.Join(replace(before, nil), removeOwn(own))
 		})
 		return err

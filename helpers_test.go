@@ -36,6 +36,10 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 		leaveAGrandchild(t, limit, args[0] == leaveAndHang, args[1])
 		return
 	}
+	if len(args) > 1 && args[0] == takeABuild {
+		takeBuild(t, args[1:])
+		return
+	}
 	switch strings.Join(args, " ") {
 	case "spill":
 		spill(t)
