@@ -29,9 +29,10 @@ jobs:
         # and Windows run on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
         os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    # About three times the slowest job of the first green run, windows-latest's 12m35s: the cap
+    # The job has no time limit of its own: a job's limit counts the wait for a runner too, and the
+    # macOS job can wait a long time for one. Each step that runs a test or a tool has 40 minutes,
+    # about three times the slowest job of the first green run, windows-latest's 12m35s: the cap
     # that holds a hosted runner, which has no budget row in budgets.yaml.
-    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -40,6 +41,7 @@ jobs:
       # refused unless it is a full sha in lower-case hex: a branch, a tag or a short sha names a
       # commit that can move or be ambiguous, and the run must prove the one commit it was given.
       - name: the sha is a full commit sha
+        timeout-minutes: 40
         env:
           SHA: ${{ inputs.sha }}
         run: |
@@ -55,6 +57,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: the checkout is at the sha
+        timeout-minutes: 40
         env:
           SHA: ${{ inputs.sha }}
         run: |
@@ -72,15 +75,18 @@ jobs:
       # an unprivileged account from (AppArmor's restrict_unprivileged_userns). This lifts that rule
       # on the runner alone; the tests still run as the runner's own account, with no root.
       - name: allow unprivileged user namespaces
+        timeout-minutes: 40
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # As test.yml: cmd/apigate's tests build apidiff from tools/apidiff.mod with the network off,
       # so that file's modules are fetched first. They are golang.org/x modules, all public.
       - name: fetch apidiff's modules
+        timeout-minutes: 40
         run: go mod download -modfile=tools/apidiff.mod
       # As test.yml: canary's volume_windows_test.go reads FAT32, exFAT and ReFS volumes named in
       # CANARY_VOLUMES, and is red on CI where it names none.
       - name: mount volumes whose listing gives no file id
+        timeout-minutes: 40
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -110,6 +116,7 @@ jobs:
       # system the members read. Nothing is kept between runs: the caches are this job's own. shell
       # is bash on Windows too, as the job's default says, named here because the loops are bash's.
       - name: warm the module and build caches
+        timeout-minutes: 40
         shell: bash
         run: |
           go mod download
@@ -130,4 +137,5 @@ jobs:
       # task ci. A member's limit starts when the member starts, so a member waiting its turn is not
       # charged for the wait. No limit is raised and no member is left out.
       - name: task release
+        timeout-minutes: 40
         run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 release
