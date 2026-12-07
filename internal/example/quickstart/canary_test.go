@@ -14,7 +14,7 @@ import (
 func signIn(dir, token string) error {
 	line := fmt.Sprintf("signing in with a token of %d bytes\n", len(token))
 	if err := os.WriteFile(filepath.Join(dir, "app.log"), []byte(line), 0o600); err != nil {
-		return err
+		return fmt.Errorf("writing the log: %w", err)
 	}
 	return errors.New("sign-in failed")
 }

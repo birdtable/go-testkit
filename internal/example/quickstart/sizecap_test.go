@@ -2,6 +2,7 @@ package quickstart_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestTheParseTakesItsCapAndRejectsAByteMore(t *testing.T) {
 	parse := func(r io.Reader) error { // your parser
 		b, err := io.ReadAll(io.LimitReader(r, maxSize+1))
 		if err != nil {
-			return err
+			return fmt.Errorf("reading the input: %w", err)
 		}
 		if len(b) > maxSize {
 			return errTooBig

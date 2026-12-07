@@ -87,7 +87,7 @@ import (
 func signIn(dir, token string) error {
 	line := fmt.Sprintf("signing in with a token of %d bytes\n", len(token))
 	if err := os.WriteFile(filepath.Join(dir, "app.log"), []byte(line), 0o600); err != nil {
-		return err
+		return fmt.Errorf("writing the log: %w", err)
 	}
 	return errors.New("sign-in failed")
 }
@@ -110,6 +110,7 @@ package quickstart_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 
@@ -124,7 +125,7 @@ func TestTheParseTakesItsCapAndRejectsAByteMore(t *testing.T) {
 	parse := func(r io.Reader) error { // your parser
 		b, err := io.ReadAll(io.LimitReader(r, maxSize+1))
 		if err != nil {
-			return err
+			return fmt.Errorf("reading the input: %w", err)
 		}
 		if len(b) > maxSize {
 			return errTooBig

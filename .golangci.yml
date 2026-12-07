@@ -22,6 +22,9 @@ issues:
   max-same-issues: 0
   # gates.plants.10: a second hit on one line still shows.
   uniq-by-line: false
+  # The preset's findings in code older than its adoption, which the adopting change's first run
+  # counted, are not reported; code changed since is held to every rule.
+  new-from-rev: 649108962d7c5524b785d21a48f97257de642bc3
 
 linters:
   default: standard # errcheck, govet, ineffassign, staticcheck, unused
