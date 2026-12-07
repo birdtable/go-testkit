@@ -105,10 +105,10 @@ func entryName(line []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// record writes the program at bin into the folder to as hk's entry: hk as one line of JSON, then
+// recordBuild writes the program at bin into the folder to as hk's entry: hk as one line of JSON, then
 // the program, in a file this account alone can read or write, made by name with nothing replaced
 // and renamed into place whole, so a child never reads half of one.
-func record(to string, hk handKey, bin string) error {
+func recordBuild(to string, hk handKey, bin string) error {
 	line, err := json.Marshal(hk)
 	if err != nil {
 		return err

@@ -403,7 +403,7 @@ func compile(key buildKey) (string, error) {
 	// pinned GOCACHE, GOMODCACHE and GOPATH; outside one Clean drops them, so Build is for use under Main.
 	// Under an Isolate a child of a test process takes the build its parent handed it, by the key of
 	// all that decides the build, before it unpacks or builds anything (take), and a parent records
-	// each of its builds for its children (record).
+	// each of its builds for its children (recordBuild).
 	target, where, env := pkg, "", Clean(os.Environ())
 	at := key.at
 	if at.commit != "" {
@@ -437,7 +437,7 @@ func compile(key buildKey) (string, error) {
 		return "", fmt.Errorf("building %s:\n%s", pkg, out)
 	}
 	if keyed && h.to != "" {
-		if err := record(h.to, hk, bin); err != nil {
+		if err := recordBuild(h.to, hk, bin); err != nil {
 			return "", fmt.Errorf("handing the build of %s to the tests' children: %w", pkg, err)
 		}
 	}
