@@ -383,7 +383,15 @@ import (
 // every path and read from the conf in force, the test's seam on the child's stdout, and Rerun's and
 // RerunVia's doc of the wait) and testkit.go 7 (conf's field, mainOnly's case and isolate's refusal of
 // a delay of 0 or less). 10354 is 0.4% over v0.13.0's 10314.
-const Ceiling = 10354
+//
+// Raised by 251 to 10605, by measure, for go-testkit#123, RerunKillAt, which kills a Rerun child and
+// its process group at a marker line, by SIGKILL, while the child is unreaped: killat.go 167
+// (RerunKillAt, ErrNotKilled and their doc, the marker's refusal, the line watch, the kill under its
+// lock and the verdict), killat_unix.go 27 (the group, its kill and the read of SIGKILL),
+// killat_linux.go 24 (waitid with WNOWAIT), killat_other.go 19 (the refusal off Linux and macOS,
+// errors.ErrUnsupported), peak_darwin.go 9 (its waitid with WNOWAIT, now exitedUnreaped, shared) and
+// rerun.go 5 (the kill's field and its three calls). 10605 is 2.4% over v0.13.1's 10354.
+const Ceiling = 10605
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

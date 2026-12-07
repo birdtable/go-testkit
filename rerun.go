@@ -228,6 +228,7 @@ type rerunHow struct {
 	holdBy  func(*os.Process) (holder, error)
 	peak    *Peaks
 	slowOut func(io.Writer) io.Writer
+	kill    *killAt
 }
 
 // RerunWaitDelay sets how long every Rerun variant reads what is left of a child's output once the child
@@ -293,6 +294,7 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 		cmd.Stdout = io.MultiWriter(stdout, said)
 		ownGroup(cmd)
 	}
+	how.kill.tree(cmd, stdout)
 	if how.slowOut != nil {
 		cmd.Stdout = how.slowOut(cmd.Stdout)
 	}
@@ -323,9 +325,12 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 		// Read before Wait, which reaps the child: macOS drops its figures at the reap.
 		peak.Footprint = footprintBeforeReap(cmd.Process)
 	}
+	// Before Wait, which reaps the child: the kill is sent while its group's id is still its own.
+	how.kill.untilExit(&wg, cmd.Process.Pid)
 	err = cmd.Wait()
 	close(waited)
 	wg.Wait()
+	how.kill.reaped(cmd.ProcessState)
 	if readPeak != nil {
 		peak.RSS, peakErr = readPeak(cmd.ProcessState)
 	}

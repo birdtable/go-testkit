@@ -36,6 +36,13 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 		leaveAGrandchild(t, limit, args[0] == leaveAndHang, args[1])
 		return
 	}
+	if len(args) == 2 && args[0] == markWord {
+		// The grandchild is up, in the child's group, before the marker: the kill is to take it too.
+		leaveAGrandchild(t, limit, false, args[1])
+		fmt.Fprintf(os.Stdout, "\n%s\n", killMarker) //nolint:forbidigo // the marker is the child's word to RerunKillAt, on the stream it watches
+		<-limit.Done()
+		outlived(t)
+	}
 	switch strings.Join(args, " ") {
 	case "spill":
 		spill(t)
