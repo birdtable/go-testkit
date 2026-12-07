@@ -32,19 +32,7 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 	// Rerun. A parent killed first ends none of them, so each also ends at the helper's own limit.
 	limit, stop := context.WithTimeout(t.Context(), helperLimit)
 	defer stop()
-	if len(args) == 2 && (args[0] == leaveAndExit || args[0] == leaveAndHang) {
-		leaveAGrandchild(t, limit, args[0] == leaveAndHang, args[1])
-		return
-	}
-	if len(args) == 2 && args[0] == markWord {
-		// The grandchild is up, in the child's group, before the marker: the kill is to take it too.
-		leaveAGrandchild(t, limit, false, args[1])
-		fmt.Fprintf(os.Stdout, "\n%s\n", killMarker) //nolint:forbidigo // the marker is the child's word to RerunKillAt, on the stream it watches
-		<-limit.Done()
-		outlived(t)
-	}
-	if len(args) > 1 && args[0] == takeABuild {
-		takeBuild(t, args[1:])
+	if prefixed(t, limit, args) {
 		return
 	}
 	switch strings.Join(args, " ") {
@@ -127,6 +115,27 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 		t.Fatal("the child inherited a leak")
 	}
 	t.Log("given " + strings.Join(args, "|"))
+}
+
+// prefixed runs the helper's cases whose first word names the case and whose rest is a folder or a
+// build's words, and is whether args was one of them.
+func prefixed(t *testing.T, limit context.Context, args []string) bool {
+	t.Helper()
+	switch {
+	case len(args) == 2 && (args[0] == leaveAndExit || args[0] == leaveAndHang):
+		leaveAGrandchild(t, limit, args[0] == leaveAndHang, args[1])
+	case len(args) == 2 && args[0] == markWord:
+		// The grandchild is up, in the child's group, before the marker: the kill is to take it too.
+		leaveAGrandchild(t, limit, false, args[1])
+		fmt.Fprintf(os.Stdout, "\n%s\n", killMarker) //nolint:forbidigo // the marker is the child's word to RerunKillAt, on the stream it watches
+		<-limit.Done()
+		outlived(t)
+	case len(args) > 1 && args[0] == takeABuild:
+		takeBuild(t, args[1:])
+	default:
+		return false
+	}
+	return true
 }
 
 // A Rerun child sees the args it was given, spaces and all, runs only the helper, and inherits no leak.

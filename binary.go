@@ -421,14 +421,9 @@ func compile(key buildKey) (string, error) {
 		return bin, nil
 	}
 	if at.commit != "" {
-		tree := filepath.Join(dir, "tree")
-		if err := os.Mkdir(tree, 0o700); err != nil {
-			return "", err
-		}
-		if err := unpack(at, tree); err != nil {
+		if where, err = unpackIn(dir, at); err != nil {
 			return "", fmt.Errorf("building %s: %w", pkg, err)
 		}
-		where = filepath.Join(tree, filepath.FromSlash(at.dir))
 	}
 	cmd := exec.Command("go", append(args, target)...) //nolint:gosec,noctx // the build is a bounded compile, and no caller context reaches compile through the fixed Build and Run signatures
 	cmd.Dir, cmd.Env = where, env
@@ -442,6 +437,19 @@ func compile(key buildKey) (string, error) {
 		}
 	}
 	return bin, nil
+}
+
+// unpackIn unpacks at's tree into a folder of its own in dir, and is the folder of at's source
+// there, which the build runs in.
+func unpackIn(dir string, at source) (string, error) {
+	tree := filepath.Join(dir, "tree")
+	if err := os.Mkdir(tree, 0o700); err != nil {
+		return "", err
+	}
+	if err := unpack(at, tree); err != nil {
+		return "", err
+	}
+	return filepath.Join(tree, filepath.FromSlash(at.dir)), nil
 }
 
 // goBuilds counts the go builds compile ran, which a test reads to tell a handed build from one of

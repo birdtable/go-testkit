@@ -401,7 +401,11 @@ import (
 // killat_linux.go 24 (waitid with WNOWAIT), killat_other.go 19 (the refusal off Linux and macOS,
 // errors.ErrUnsupported), peak_darwin.go 9 (its waitid with WNOWAIT, now exitedUnreaped, shared) and
 // rerun.go 5 (the kill's field and its three calls). 11146 is 7.6% over v0.13.1's 10354.
-const Ceiling = 11146
+//
+// Raised by 8 to 11154, by measure, in the same release: a BuildAt tree's unpack moved out of
+// compile into unpackIn, its own function, so compile stays within the lint's bound (binary.go).
+// 11154 is 7.7% over v0.13.1's 10354.
+const Ceiling = 11154
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
