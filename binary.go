@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"unicode"
@@ -25,6 +26,18 @@ import (
 // binary removed by that Isolate's restore, so Build it under the outer one, not a nested one.
 // X and Trimpath give a Binary built with those flags, compiled once for each package and flag set.
 // Dir and Env give a Binary that runs the same build in another folder or with more variables.
+//
+// Under Main a test process hands what it built to the test processes it starts, Rerun's children
+// among them, so a child does not build the same program again. Main's Isolate makes a folder of its
+// own that this account alone can read and write, names it to its children in TESTKIT_BUILDS, which
+// Clean and Isolate carry, and records each build there by its key: the package, -ldflags, -trimpath,
+// -cover, a BuildAt's commit and folder, the system and architecture, the go on PATH, the folder the
+// build runs in and every go setting of its environment, compared whole. A child takes a build only
+// by its own key, only when the folder and the build are this account's and no other account can write
+// them (by their mode on Linux and macOS, and on Windows by their DACL, which this package reads
+// itself), and only through handles it opened without following a link; it runs its own copy of what
+// it read. Otherwise, and when TESTKIT_BUILDS is no absolute path or names nothing, it builds. A child
+// never writes into its parent's folder.
 type Binary struct {
 	key        buildKey
 	opts       []Option
@@ -371,7 +384,8 @@ func compile(key buildKey) (string, error) {
 	}
 	bin := filepath.Join(dir, "binary"+exeSuffix)
 	args := []string{"build", "-o", bin}
-	if os.Getenv("GOCOVERDIR") != "" {
+	cover := os.Getenv("GOCOVERDIR") != ""
+	if cover {
 		args = append(args, "-cover")
 	}
 	if key.trimpath {
@@ -387,16 +401,13 @@ func compile(key buildKey) (string, error) {
 	// The build runs in the clean environment the test has, not the test process's own, so a variable a
 	// test set (GOFLAGS, CGO_ENABLED) does not reach the one shared binary. Under Isolate that is the
 	// pinned GOCACHE, GOMODCACHE and GOPATH; outside one Clean drops them, so Build is for use under Main.
+	// Under an Isolate a child of a test process takes the build its parent handed it, by the key of
+	// all that decides the build, before it unpacks or builds anything (take), and a parent records
+	// each of its builds for its children (recordBuild).
 	target, where, env := pkg, "", Clean(os.Environ())
-	if at := key.at; at.commit != "" {
-		tree := filepath.Join(dir, "tree")
-		if err := os.Mkdir(tree, 0o700); err != nil {
-			return "", err
-		}
-		if err := unpack(at, tree); err != nil {
-			return "", fmt.Errorf("building %s: %w", pkg, err)
-		}
-		target, where = at.target, filepath.Join(tree, filepath.FromSlash(at.dir))
+	at := key.at
+	if at.commit != "" {
+		target = at.target
 		env = append(slices.DeleteFunc(env, func(kv string) bool {
 			k, _, _ := strings.Cut(kv, "=")
 			return k == "GOWORK" || foldNames && strings.EqualFold(k, "GOWORK")
@@ -404,13 +415,38 @@ func compile(key buildKey) (string, error) {
 	} else if fi, err := os.Stat(pkg); err == nil && fi.IsDir() {
 		target, where = ".", pkg
 	}
+	h := hand
+	hk, keyed := handKeyOf(key, cover, where, env)
+	if keyed && h.from != "" && take(h.from, hk, bin) == nil {
+		return bin, nil
+	}
+	if at.commit != "" {
+		tree := filepath.Join(dir, "tree")
+		if err := os.Mkdir(tree, 0o700); err != nil {
+			return "", err
+		}
+		if err := unpack(at, tree); err != nil {
+			return "", fmt.Errorf("building %s: %w", pkg, err)
+		}
+		where = filepath.Join(tree, filepath.FromSlash(at.dir))
+	}
 	cmd := exec.Command("go", append(args, target)...) //nolint:gosec,noctx // the build is a bounded compile, and no caller context reaches compile through the fixed Build and Run signatures
 	cmd.Dir, cmd.Env = where, env
+	goBuilds.Add(1)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("building %s:\n%s", pkg, out)
 	}
+	if keyed && h.to != "" {
+		if err := recordBuild(h.to, hk, bin); err != nil {
+			return "", fmt.Errorf("handing the build of %s to the tests' children: %w", pkg, err)
+		}
+	}
 	return bin, nil
 }
+
+// goBuilds counts the go builds compile ran, which a test reads to tell a handed build from one of
+// the process's own.
+var goBuilds atomic.Int64 //nolint:gochecknoglobals // a count the tests read, which nothing else does
 
 // resolve turns a module-relative path into one that works from any test package's folder: go test
 // runs each package in its own folder, so a bare "cmd/app" would resolve differently by depth.
