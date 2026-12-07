@@ -156,7 +156,7 @@ func TestAChildBuildsWhenAnotherAccountCanWriteTheFolder(t *testing.T) { //nolin
 //
 // What it costs when this fails: a child fails, or reads a folder a value names relative to wherever
 // it was started.
-func TestAChildBuildsWhenTheFolderNamedIsGoneOrNoAbsolutePath(t *testing.T) { //nolint:paralleltest // serial: it sets the variable and the folder the process runs in, which Rerun's child inherits
+func TestAChildBuildsWhenTheFolderNamedIsGoneOrNoAbsolutePath(t *testing.T) {
 	dir := builtHere(t)
 	name, body := entryOf(t, dir, false)
 	held := handFolder(t, map[string][]byte{name: body})

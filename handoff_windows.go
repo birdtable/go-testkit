@@ -62,7 +62,7 @@ func trusted(f *os.File) error {
 	var dacl *byte
 	var sd uintptr
 	get := syscall.NewLazyDLL("advapi32.dll").NewProc("GetSecurityInfo")
-	if rc, _, _ := get.Call(f.Fd(), seFileObject, ownerSecurityInfo|daclSecurityInfo, uintptr(unsafe.Pointer(&owner)), 0, //nolint:gosec // G103: the call writes each address by its address
+	if rc, _, _ := get.Call(f.Fd(), seFileObject, ownerSecurityInfo|daclSecurityInfo, uintptr(unsafe.Pointer(&owner)), 0, //nolint:gosec,errcheck // G103: the call writes each address by its address; GetSecurityInfo returns its error as rc, not by the last error
 		uintptr(unsafe.Pointer(&dacl)), 0, uintptr(unsafe.Pointer(&sd))); rc != 0 { //nolint:gosec // G103: as above
 		return fmt.Errorf("reading its security descriptor: %w", syscall.Errno(rc))
 	}
@@ -170,7 +170,7 @@ func ownSA(inherit bool) (sa *syscall.SecurityAttributes, free func(), err error
 		return nil, nil, fmt.Errorf("making a descriptor of this account's alone: %w", err)
 	}
 	sa = &syscall.SecurityAttributes{Length: uint32(unsafe.Sizeof(syscall.SecurityAttributes{})), SecurityDescriptor: sd}
-	return sa, func() { syscall.LocalFree(syscall.Handle(sd)) }, nil //nolint:errcheck // the descriptor was copied at the make
+	return sa, func() { syscall.LocalFree(syscall.Handle(sd)) }, nil //nolint:errcheck,gosec // G104: the descriptor was copied at the make
 }
 
 // makeFolder makes the folder dir with ownSA's descriptor, which its entries inherit.

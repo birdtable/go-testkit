@@ -96,7 +96,7 @@ func handKeyOf(key buildKey, cover bool, where string, env []string) (handKey, b
 	at := key.at
 	return handKey{Pkg: key.pkg, Ldflags: key.ldflags, Trimpath: key.trimpath, Cover: cover,
 		Top: at.top, Commit: at.commit, Dir: at.dir, Target: at.target,
-		GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Go: gobin, Where: where, Env: strings.Join(vars, "\x00")}, true
+		GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, Go: gobin, Where: where, Env: strings.Join(vars, "\x00")}, true //nolint:forbidigo // arch.ports.1: names the system a build is for in its key, matched, not branched on
 }
 
 // entryName is the name of the entry whose first line is line, the key as JSON: its SHA-256 in hex.
@@ -127,10 +127,10 @@ func recordBuild(to string, hk handKey, bin string) error {
 		_, err = io.Copy(f, src)
 	}
 	if err = errors.Join(err, f.Close(), src.Close()); err == nil {
-		err = os.Rename(part, filepath.Join(to, entryName(line)))
+		err = os.Rename(part, filepath.Join(to, entryName(line))) //nolint:gosec // G703: to is the folder handFor made under the Isolate's own, never one the environment chose
 	}
 	if err != nil {
-		return errors.Join(err, os.Remove(part))
+		return errors.Join(err, os.Remove(part)) //nolint:gosec // G703: part is in to, the folder handFor made under the Isolate's own
 	}
 	return nil
 }
