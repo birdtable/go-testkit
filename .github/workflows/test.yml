@@ -274,3 +274,27 @@ jobs:
           done
       - name: task ci
         run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 ci
+
+  # gragas check: the project's tool configs held to the bindings of the rulebook .gragas/pin.yaml
+  # names (gragas-rules 1.1.0, by its content hash), with the gragas tools/gragas.mod pins. fetch takes
+  # that release into this job's own cache first. check ends done with its findings listed, so it
+  # measures and fails the run only when it is refused or not ready. golangci-lint, the tool whose
+  # config it reads, is the one tools/golangci-lint.mod pins, put first on PATH.
+  gragas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: gragas fetch and check
+        run: |
+          lint=$(go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
+          PATH="$(dirname "$lint"):$PATH"
+          go tool -modfile=tools/gragas.mod gragas version --plain
+          go tool -modfile=tools/gragas.mod gragas fetch --apply --plain
+          go tool -modfile=tools/gragas.mod gragas check --plain
