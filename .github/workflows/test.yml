@@ -1,8 +1,10 @@
 # Runs go vet and go test, govulncheck, and the checks of task ci, each in a job of its own, on GitHub's
 # hosted runners, in each of the repository's three modules: the root, contain and taskfile, each in
-# its own folder. Every pull request, a push to main, a tag and a run by hand test on Linux, macOS and
-# Windows, and check the code of all three systems: a push runs hatch leak alone (hooks/pre-push),
-# which tests nothing, so a pull request lands on these runs and a review. The test job is the one
+# its own folder. Every pull request, a tag and a run by hand test on Linux, macOS and Windows, and
+# check the code of all three systems: a push runs hatch leak alone (hooks/pre-push), which tests
+# nothing, so a pull request lands on these runs and a review. A landing on main runs nothing again:
+# a pull request lands only when its head is up to date with main, so main gets the very tree its
+# run proved. The test job is the one
 # that needs a Mac, so it is the run's one macOS job: the organization's repositories share five
 # macOS jobs at once, and a job that waits for one can wait out its timeout. govulncheck and task ci
 # read the code built for a system by GOOS, so they run on Linux, for darwin and windows too, and
@@ -18,7 +20,6 @@ name: test
 on:
   pull_request:
   push:
-    branches: [main]
     tags: ['v*', 'contain/v*', 'taskfile/v*']
   workflow_dispatch:
 

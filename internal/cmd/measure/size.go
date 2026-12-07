@@ -383,7 +383,33 @@ import (
 // every path and read from the conf in force, the test's seam on the child's stdout, and Rerun's and
 // RerunVia's doc of the wait) and testkit.go 7 (conf's field, mainOnly's case and isolate's refusal of
 // a delay of 0 or less). 10354 is 0.4% over v0.13.0's 10314.
-const Ceiling = 10354
+//
+// Raised by 541 to 10895, by measure, for Build's hand-off of a test process's builds to the test
+// processes it starts, by a folder this account alone can write, taken by the whole key and only
+// through handles opened without following a link: handoff.go 238 (the folder's variable, the key,
+// record, take and the copy out), handoff_windows.go 209 (the open that follows no link, the DACL read
+// in this package, as go-testkit imports nothing, and the folder and entries made with this account's
+// alone), handoff_other.go 52 (the open with O_NOFOLLOW and O_DIRECTORY, the owner and mode read on
+// the handle), binary.go 36 (compile's take and record, the count of builds and Binary's doc of the
+// hand-off) and testkit.go 6 (kept's variable and isolate's handoff, set and put back). 10895 is 5.2%
+// over v0.13.1's 10354.
+//
+// Raised by 251 to 11146, by measure, in the same release, for RerunKillAt, which kills a Rerun child
+// and its process group at a marker line, by SIGKILL, while the child is unreaped: killat.go 167
+// (RerunKillAt, ErrNotKilled and their doc, the marker's refusal, the line watch, the kill under its
+// lock and the verdict), killat_unix.go 27 (the group, its kill and the read of SIGKILL),
+// killat_linux.go 24 (waitid with WNOWAIT), killat_other.go 19 (the refusal off Linux and macOS,
+// errors.ErrUnsupported), peak_darwin.go 9 (its waitid with WNOWAIT, now exitedUnreaped, shared) and
+// rerun.go 5 (the kill's field and its three calls). 11146 is 7.6% over v0.13.1's 10354.
+//
+// Raised by 8 to 11154, by measure, in the same release: a BuildAt tree's unpack moved out of
+// compile into unpackIn, its own function, so compile stays within the lint's bound (binary.go).
+// 11154 is 7.7% over v0.13.1's 10354.
+//
+// Raised by 3 to 11157, by measure, in the same release: RerunPeak's contract says that on Linux a
+// child's figure is at least its parent's peak at the child's start (rerun.go). 11157 is 7.8% over
+// v0.13.1's 10354.
+const Ceiling = 11157
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

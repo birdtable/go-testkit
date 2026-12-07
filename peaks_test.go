@@ -7,7 +7,7 @@ import (
 )
 
 // A child of RerunPeaks that touches 64 MiB reads a peak resident set size of 64 MiB or more on every
-// system, and on macOS a peak physical footprint of 64 MiB or more, each at most four times it.
+// system, and on macOS a peak physical footprint of 64 MiB or more, each at most four times it (eight in a -race build, see peakTimes).
 //
 // What it costs when this fails: a test that bounds a child's memory by its footprint on macOS reads a
 // figure taken after the child's memory was gone, or in the wrong unit, and passes a child that broke
@@ -28,11 +28,13 @@ func TestRerunPeaksReadsAChildThatTouches64MiBAtOrAboveIt(t *testing.T) {
 
 // A child of RerunPeaks that allocates nothing reads a peak resident set size, and on macOS a peak
 // physical footprint, at least nine tenths of 64 MiB below that of a child that touched 64 MiB, and
-// above 0.
+// above 0. On Linux its resident set size may instead be up to this process's own peak, the floor the
+// kernel gives a child's figure (RerunPeak says how): under -race on arm64 that is about 110 MB, more
+// than the 64 MiB child's figure less nine tenths of 64 MiB.
 //
-// What it costs when this fails: a figure that is a floor or the parent's, not the child's own memory,
-// reads every child as large, and a test that bounds a child's memory fails children that kept to it,
-// or passes them all where its bound is above the floor.
+// What it costs when this fails: a figure that is a floor or the parent's present usage, not the
+// child's own memory, reads every child as large, and a test that bounds a child's memory fails
+// children that kept to it, or passes them all where its bound is above the floor.
 func TestRerunPeaksOfAChildThatAllocatesNothingStaysWellBelowOneThatTouches64MiB(t *testing.T) {
 	t.Parallel()
 	_, out, touched, err := RerunPeaks(bounded(t), testCap, "touch")
@@ -43,8 +45,9 @@ func TestRerunPeaksOfAChildThatAllocatesNothingStaysWellBelowOneThatTouches64MiB
 	if err != nil || code != 0 {
 		t.Fatalf("RerunPeaks of the child that allocates nothing: code %d, %v; want 0 and no error:\n%s", code, err, out)
 	}
-	if idle.RSS <= 0 || idle.RSS > touched.RSS-peakAtLeast {
-		t.Errorf("a peak resident set size of %d bytes for the child that allocates nothing, beside %d for the one that touched %d; want above 0 and %d or less", idle.RSS, touched.RSS, touchedBytes, touched.RSS-peakAtLeast)
+	floor := startFloor(t)
+	if idle.RSS <= 0 || idle.RSS > max(touched.RSS-peakAtLeast, floor) {
+		t.Errorf("a peak resident set size of %d bytes for the child that allocates nothing, beside %d for the one that touched %d and this process's own peak of %d; want above 0 and %d or less", idle.RSS, touched.RSS, touchedBytes, floor, max(touched.RSS-peakAtLeast, floor))
 	}
 	if footprintGiven && (idle.Footprint <= 0 || idle.Footprint > touched.Footprint-peakAtLeast) {
 		t.Errorf("a peak footprint of %d bytes for the child that allocates nothing, beside %d for the one that touched %d; want above 0 and %d or less", idle.Footprint, touched.Footprint, touchedBytes, touched.Footprint-peakAtLeast)

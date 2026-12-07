@@ -385,9 +385,9 @@ linters:
       - path: ^main_test\.go$
         linters: [forbidigo]
         text: "cli\\.errors\\.3:"
-      # This repo, tests.admission.5: the row that waits out a hung Rerun child's 2 s
-      # deadline is the release tier's. Stays while the row waits.
-      - path: ^helpers_test\.go$
+      # This repo, tests.admission.5: the rows that wait out a hung child's 2 s deadline, Rerun's
+      # and RerunKillAt's, are the release tier's. Stays while the rows wait.
+      - path: ^(helpers|killat_unix)_test\.go$
         linters: [forbidigo]
         source: "t\\.Skip\\(\"release tier: waits out a 2 s deadline\"\\)"
       # This repo, tests.admission.5: on Windows ShortDir's root is TMP, and where it and its 8.3 short
