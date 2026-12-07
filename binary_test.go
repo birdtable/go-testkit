@@ -271,3 +271,39 @@ func TestInstallHoldsTheForkLockWhileItsCopyIsOpen(t *testing.T) {
 		t.Errorf("syscall.ForkLock held once %s was open and once written: %v, want [true true]", path, held)
 	}
 }
+
+// TestWriteProgramHoldsTheForkLockWhileTheProgramIsOpen: WriteProgram holds syscall.ForkLock while
+// its program is open for writing, both once the file is open and once its bytes are written, so
+// that no fork of this process starts in that time; the file holds the body afterwards. TryLock,
+// which a fork's own Lock would wait on, finds the lock taken at both points.
+//
+// What it costs when this fails: a child another goroutine forks while the program is open holds it
+// for writing until its own exec, and a start of the program in that time fails `text file busy` on
+// Linux.
+func TestWriteProgramHoldsTheForkLockWhileTheProgramIsOpen(t *testing.T) {
+	// serial: a fork by a parallel test takes syscall.ForkLock too, and TryLock would find that
+	// test's hold where it looks for WriteProgram's.
+	path := filepath.Join(t.TempDir(), "tool")
+	body := []byte("#!/bin/sh\nexit 3\n")
+	var held []bool
+	err := writeProgram(path, body, 0o755, func() {
+		free := syscall.ForkLock.TryLock()
+		if free {
+			syscall.ForkLock.Unlock()
+		}
+		held = append(held, !free)
+	})
+	if err != nil {
+		t.Fatalf("WriteProgram: %v", err)
+	}
+	if !slices.Equal(held, []bool{true, true}) {
+		t.Errorf("syscall.ForkLock held once %s was open and once written: %v, want [true true]", path, held)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(body) {
+		t.Errorf("the program holds %q, want %q", got, body)
+	}
+}

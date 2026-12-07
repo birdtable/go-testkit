@@ -2,6 +2,9 @@ package testkit
 
 import (
 	"fmt"
+	"regexp"
+	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/birdtable/go-testkit/internal/homevars"
@@ -58,5 +61,41 @@ func TestModesSkipsWhereTheSystemKeepsNoModeBits(t *testing.T) {
 	}
 	if fmt.Sprint(rec.skipped) != fmt.Sprint(want) {
 		t.Errorf("Modes skipped with %q, want %q on this system", rec.skipped, want)
+	}
+}
+
+// reasonSystems is the form a skip reason ends in when it names the systems its test is measured on:
+// "on <system> alone", or a list of them, "on Linux, macOS and FreeBSD alone". It is the form CI's
+// skip gate reads, with the systems it knows.
+var reasonSystems = regexp.MustCompile(`\bon ((?:Linux|macOS|Windows|FreeBSD)(?:(?:, and |, | and )(?:Linux|macOS|Windows|FreeBSD))*) alone\s*$`)
+
+// TestNoModesEndsNamingTheSystemsItIsMeasuredOn: NoModes ends "on <systems> alone", naming each system
+// that keeps mode bits and not Windows, where Modes skips; this system is in the list where it keeps
+// mode bits and out of it where it does not.
+//
+// What it costs when this fails: a CI skip gate that excuses a skip only for a system its reason
+// leaves out refuses Modes' skip on Windows and turns the run red, or excuses a skip on a system
+// whose mode bits the test is there to measure.
+func TestNoModesEndsNamingTheSystemsItIsMeasuredOn(t *testing.T) {
+	t.Parallel()
+	m := reasonSystems.FindStringSubmatch(NoModes)
+	if m == nil {
+		t.Fatalf("NoModes = %q, want it to end %q, naming the systems it is measured on", NoModes, "on <system>, <system> and <system> alone")
+	}
+	named := regexp.MustCompile(`Linux|macOS|Windows|FreeBSD`).FindAllString(m[1], -1)
+	for _, want := range []string{"Linux", "macOS", "FreeBSD"} {
+		if !slices.Contains(named, want) {
+			t.Errorf("NoModes names %q, want %s among them: it keeps mode bits", named, want)
+		}
+	}
+	if slices.Contains(named, "Windows") {
+		t.Errorf("NoModes names %q, want no Windows: Modes skips there", named)
+	}
+	// The names a skip reason gives the systems Go calls linux, darwin, windows and freebsd.
+	systemNames := map[string]string{"linux": "Linux", "darwin": "macOS", "windows": "Windows", "freebsd": "FreeBSD"}
+	if here, ok := systemNames[runtime.GOOS]; ok { //nolint:forbidigo // arch.ports.1: names this system to find it in the reason's list, matched, not branched on
+		if slices.Contains(named, here) != keepsModesHere {
+			t.Errorf("NoModes names %q; %s keeps mode bits: %t", named, here, keepsModesHere)
+		}
 	}
 }

@@ -6,10 +6,10 @@
 # a pull request lands only when its head is up to date with main, so main gets the very tree its
 # run proved. The test job is the one
 # that needs a Mac, so it is the run's one macOS job: the organization's repositories share five
-# macOS jobs at once, and a job can wait a long time for one. So no job here has a time limit of its
-# own: a job's limit counts the wait for a runner too, and a job it cancels before it ran turns the
-# run red. Each step that runs a test or a tool has the limit instead, which counts its running time
-# alone, and a waiting job has GitHub's six-hour default. govulncheck and task ci
+# macOS jobs at once, and a job can wait a long time for one. So each job's own time limit is 180
+# minutes: a job's limit counts the wait for a runner too, and a tight limit there can cancel a job
+# that never ran and turn the run red. Each step that runs a test or a tool has a tight limit instead,
+# which counts its running time alone. govulncheck and task ci
 # read the code built for a system by GOOS, so they run on Linux, for darwin and windows too, and
 # task ci on Windows as well, where the Taskfile and its tools run as on a Windows machine. It
 # holds no secret, and its token reads the
@@ -44,6 +44,7 @@ jobs:
         # timeout, and macOS, whose runner is arm64.
         os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -184,6 +185,7 @@ jobs:
             goarch: amd64
     name: govulncheck (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -246,6 +248,7 @@ jobs:
         # Linux and Windows on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
         os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -294,6 +297,7 @@ jobs:
   # install-run workflow approves it.
   gragas:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
