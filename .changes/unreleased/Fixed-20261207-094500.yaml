@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'testkit: `RerunPeak`''s contract, which `RerunPeaks` and `RerunViaPeaks` read their resident set size by, says that on Linux a child''s figure is at least its parent''s own peak at the child''s start. On exec Linux carries the peak of the memory a program is started from into the new program''s figure, and os/exec starts a child from memory it shares with its parent, so a child that holds less than its parent reads the parent''s peak. The test of a child that allocates nothing, which failed on arm64 Linux under -race where the test binary''s own peak is about 110 MB, bounds it by that floor too.'
+time: 2026-12-07T09:45:00.000000+00:00
