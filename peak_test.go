@@ -11,11 +11,12 @@ const touchedBytes = 64 << 20
 
 // The band RerunPeak's figure for a child that touched touchedBytes is in, as fractions of touchedBytes:
 // at least nine tenths of it, as all of it was in RAM at once, less any page the system took back; at
-// most four times it, with the test binary's own memory, the race detector's included. A figure in the
+// most eight times it, with the test binary's own memory, the race detector's included: under -race on
+// windows/amd64 a child's peak working set read 268537856 bytes, just over four times. A figure in the
 // wrong unit is 1024 times too small or too large, outside it either way.
 const (
 	peakAtLeast = touchedBytes / 10 * 9
-	peakAtMost  = touchedBytes * 4
+	peakAtMost  = touchedBytes * 8
 )
 
 // A child of RerunPeak that touches 64 MiB has a peak resident set size, in bytes, within the band
@@ -31,7 +32,7 @@ func TestRerunPeakReadsAChildThatTouches64MiBWithinABandOfIt(t *testing.T) {
 		t.Fatalf("RerunPeak: code %d, %v; want 0 and no error:\n%s", code, err, out)
 	}
 	if peak < peakAtLeast || peak > peakAtMost {
-		t.Errorf("RerunPeak read a peak of %d bytes for a child that touched %d; want nine tenths to four times that, %d to %d bytes", peak, touchedBytes, peakAtLeast, peakAtMost)
+		t.Errorf("RerunPeak read a peak of %d bytes for a child that touched %d; want nine tenths to eight times that, %d to %d bytes", peak, touchedBytes, peakAtLeast, peakAtMost)
 	}
 }
 
