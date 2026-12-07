@@ -405,7 +405,11 @@ import (
 // Raised by 8 to 11154, by measure, in the same release: a BuildAt tree's unpack moved out of
 // compile into unpackIn, its own function, so compile stays within the lint's bound (binary.go).
 // 11154 is 7.7% over v0.13.1's 10354.
-const Ceiling = 11154
+//
+// Raised by 3 to 11157, by measure, in the same release: RerunPeak's contract says that on Linux a
+// child's figure is at least its parent's peak at the child's start (rerun.go). 11157 is 7.8% over
+// v0.13.1's 10354.
+const Ceiling = 11157
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

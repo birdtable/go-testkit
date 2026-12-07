@@ -80,9 +80,12 @@ func Rerun(ctx context.Context, outputCap int, args ...string) (code int, out []
 // system held in RAM at once, in the same unit on every system, read when the child ends. It is the
 // kernel's figure, read from the child's own wait, with no wrapper program; its resolution is the
 // kernel's, pages. On Linux and macOS it is the wait's rusage, so it is the largest of the child and the
-// descendants the child waited for: a grandchild the child leaves unwaited is not counted. On Windows it
-// is the child's peak working set (PeakWorkingSetSize), read before the handle go-testkit holds on it
-// closes, and the child's alone. peakRSS is -1 where it was not read: a child that was not started, or
+// descendants the child waited for: a grandchild the child leaves unwaited is not counted. On Linux it
+// is also at least the parent's own peak at the child's start, as the kernel carries the peak of the
+// memory a program is started from into the new program's figure, and the child is started from
+// memory it shares with its parent; a child that holds less than its parent reads the parent's peak.
+// On Windows it is the child's peak working set (PeakWorkingSetSize), read before the handle
+// go-testkit holds on it closes, and the child's alone. peakRSS is -1 where it was not read: a child that was not started, or
 // a system that gives no figure for it, whose error, when the run's is none, is errors.ErrUnsupported,
 // with the reason.
 func RerunPeak(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peakRSS int64, err error) {
