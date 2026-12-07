@@ -9,7 +9,11 @@ import (
 
 // NoModes is the one message of every test skipped for mode bits: the system keeps no POSIX mode
 // bits on a file, as Windows keeps only a read-only flag, so the test is not measured there and says so.
-const NoModes = "not measured: this system keeps no POSIX mode bits on a file (on Windows, only a read-only flag), and this test reads them"
+// It ends naming the systems where the test is measured, in the form "on Linux, macOS and FreeBSD
+// alone", which a CI skip gate reads to excuse the skip on any system the list leaves out and to
+// refuse it on one the list names, where a skip means the probe found no mode bits on a system that
+// keeps them.
+const NoModes = "not measured: this system keeps no POSIX mode bits on a file (on Windows, only a read-only flag), and this test reads them, so it is measured on Linux, macOS and FreeBSD alone"
 
 // probeMode is the mode KeepsModes sets and reads back: owner read and write, group read, so a system
 // that keeps only a read-only flag, or folds the group's bits into the owner's, gives another.

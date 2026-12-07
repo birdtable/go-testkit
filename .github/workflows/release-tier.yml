@@ -29,10 +29,11 @@ jobs:
         # and Windows run on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
         os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
     runs-on: ${{ matrix.os }}
-    # The job has no time limit of its own: a job's limit counts the wait for a runner too, and the
+    # The job's own limit is 180 minutes: a job's limit counts the wait for a runner too, and the
     # macOS job can wait a long time for one. Each step that runs a test or a tool has 40 minutes,
     # about three times the slowest job of the first green run, windows-latest's 12m35s: the cap
     # that holds a hosted runner, which has no budget row in budgets.yaml.
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash

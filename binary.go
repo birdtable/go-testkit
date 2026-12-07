@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"go/token"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec" //nolint:depguard // testkit imports none of birdtable's libraries, so not the proc runner: a built program is started here, with its own deadline
@@ -317,6 +318,47 @@ func install(built, folder, name string, look func()) (string, error) {
 		return "", errors.Join(fmt.Errorf("copying the program to %s: %w", path, err), os.Remove(path))
 	}
 	return path, nil
+}
+
+// WriteProgram writes body to path, a new file with mode's permission bits less the umask, holding
+// syscall.ForkLock for reading from the file's open to its close, as Install does for its copy. A
+// child forked while a program is open for writing holds it until its own exec, and a start of the
+// program meanwhile fails ETXTBSY on Linux (golang/go#22315); with the lock held, no fork of this
+// process starts until the file is closed. A test that writes a program or a script and starts it
+// while other tests fork writes it with WriteProgram. On Windows, where Go's starts take no ForkLock
+// and a child is handed no handle it is not named, the lock changes nothing.
+//
+// path must not exist: WriteProgram replaces nothing, so it never writes over a program a test still
+// runs. A mode with a bit beside the permission bits is refused. A write that fails leaves no file at
+// path.
+func WriteProgram(path string, body []byte, mode fs.FileMode) error {
+	return writeProgram(path, body, mode, func() {})
+}
+
+// writeProgram is WriteProgram with look, for a test, which runs once the file is open and once its
+// bytes are written, both before its close, as install's look does.
+func writeProgram(path string, body []byte, mode fs.FileMode, look func()) error {
+	if mode&^fs.ModePerm != 0 {
+		return fmt.Errorf("testkit: WriteProgram of %s: the mode %v has bits beside the permission bits", path, mode)
+	}
+	syscall.ForkLock.RLock()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // G302, G304: a program the test runs, at the caller's path, and O_EXCL replaces nothing there
+	if err != nil {
+		syscall.ForkLock.RUnlock()
+		return fmt.Errorf("testkit: WriteProgram: %w", err)
+	}
+	look()
+	_, err = f.Write(body)
+	if err == nil {
+		look()
+	}
+	err = errors.Join(err, f.Close())
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		// O_EXCL made the file, so the half-written program is this call's own to remove.
+		return errors.Join(fmt.Errorf("testkit: WriteProgram of %s: %w", path, err), os.Remove(path))
+	}
+	return nil
 }
 
 // Result is what one run left behind: its exit code and what it wrote to each stream.

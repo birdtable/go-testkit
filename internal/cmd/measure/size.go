@@ -409,7 +409,13 @@ import (
 // Raised by 3 to 11157, by measure, in the same release: RerunPeak's contract says that on Linux a
 // child's figure is at least its parent's peak at the child's start (rerun.go). 11157 is 7.8% over
 // v0.13.1's 10354.
-const Ceiling = 11157
+//
+// Raised by 46 to 11203, by measure, in the same release, for go-testkit#90, WriteProgram, Install's
+// program write under syscall.ForkLock for a test's own program, and for Modes' skip reason naming the
+// systems the test is measured on: binary.go 42 (WriteProgram, writeProgram, their doc and the import
+// of io/fs) and modes.go 4 (NoModes' doc of the list it ends with). 11203 is 8.2% over v0.13.1's
+// 10354.
+const Ceiling = 11203
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
