@@ -71,9 +71,9 @@ packages:
     tests-may: [.]
   - path: internal/example/quickstart
     role: example
-    job: the README's quick start, a TestMain that calls Main and one test, compiled and run as written
+    job: the README's quick starts, a TestMain that calls Main and one test for each of testkit, canary, sizecap and fake, compiled and run as written
     may: []
-    tests-may: [.]
+    tests-may: [., canary, fake, sizecap]
   - path: internal/example/secondconsumer
     role: example
     job: testkit as a second business uses it, through the exported API, with values unlike ours

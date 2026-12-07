@@ -18,7 +18,7 @@ func TestMain(m *testing.M) {
 }
 
 // Each test sees a home, a temp folder and git settings of the run's
-// own, and none of the tokens or settings of the person who ran it.
+// own, and none of the tokens or settings of whoever ran it.
 func TestTheEnvironmentIsTheRunsOwn(t *testing.T) {
 	t.Parallel()
 	testkit.Isolated(t)
