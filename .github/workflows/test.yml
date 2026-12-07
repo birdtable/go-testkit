@@ -22,8 +22,6 @@ name: test
 # contain/v* and taskfile/v* for the nested ones.
 on:
   pull_request:
-  push:
-    tags: ['v*', 'contain/v*', 'taskfile/v*']
   workflow_dispatch:
 
 permissions:
