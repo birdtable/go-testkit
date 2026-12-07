@@ -7,7 +7,7 @@ import (
 )
 
 // A child of RerunPeaks that touches 64 MiB reads a peak resident set size of 64 MiB or more on every
-// system, and on macOS a peak physical footprint of 64 MiB or more, each at most eight times it.
+// system, and on macOS a peak physical footprint of 64 MiB or more, each at most four times it (eight in a -race build, see peakTimes).
 //
 // What it costs when this fails: a test that bounds a child's memory by its footprint on macOS reads a
 // figure taken after the child's memory was gone, or in the wrong unit, and passes a child that broke
