@@ -384,8 +384,8 @@ import (
 // RerunVia's doc of the wait) and testkit.go 7 (conf's field, mainOnly's case and isolate's refusal of
 // a delay of 0 or less). 10354 is 0.4% over v0.13.0's 10314.
 //
-// Raised by 251 to 10605, by measure, for go-testkit#123, RerunKillAt, which kills a Rerun child and
-// its process group at a marker line, by SIGKILL, while the child is unreaped: killat.go 167
+// Raised by 251 to 10605, by measure, for RerunKillAt, which kills a Rerun child and its process
+// group at a marker line, by SIGKILL, while the child is unreaped: killat.go 167
 // (RerunKillAt, ErrNotKilled and their doc, the marker's refusal, the line watch, the kill under its
 // lock and the verdict), killat_unix.go 27 (the group, its kill and the read of SIGKILL),
 // killat_linux.go 24 (waitid with WNOWAIT), killat_other.go 19 (the refusal off Linux and macOS,
