@@ -34,10 +34,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/), the marks (docs/mark/) and images (.svg,
-  # .png, .jpg, .jpeg, .gif, .webp) outside any testdata/ runs no other job, and verdict passes it: none of them can
-  # break a build or a test, public-text still reads them, and the release tier proves the tagged tree on every
-  # system. Anything else runs every job, other docs and any .md among them.
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) and images (.svg, .png, .jpg, .jpeg, .gif,
+  # .webp) outside any testdata/, the marks in docs/mark/ among them, runs no other job, and verdict passes it: none of
+  # them can break a build or a test, public-text still reads them, and the release tier proves the tagged tree on
+  # every system. Anything else runs every job: other docs, any .md, and any other file in docs/mark/.
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -68,7 +68,7 @@ jobs:
             list=$(mktemp)
             if git diff --name-only --no-renames -z HEAD^1 HEAD > "$list" && [ -s "$list" ]; then
               found=0
-              grep -qzvE '^(CHANGELOG\.md|\.changes/.+|docs/mark/.+|.+\.(svg|png|jpe?g|gif|webp))$' "$list" || found=$?
+              grep -qzvE '^(CHANGELOG\.md|\.changes/.+|.+\.(svg|png|jpe?g|gif|webp))$' "$list" || found=$?
               if [ "$found" -eq 1 ]; then
                 testdata=0
                 grep -qzE '(^|/)testdata/' "$list" || testdata=$?

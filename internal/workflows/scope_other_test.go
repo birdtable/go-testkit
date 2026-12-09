@@ -93,9 +93,9 @@ func write(t *testing.T, repo string, files map[string]string) {
 
 // TestScopeSkipsTheJobsOnlyForAChangeOfNoCode runs scope's diff step as a pull request's run does,
 // against the merge commit's first parent, for each row's change, and wants its code output: false,
-// which skips every other job, for a change to the changelog, the marks in docs/mark/ and images
-// alone, and true for any other. An image in a testdata/ folder is code, since a test reads it, and
-// so is a doc's text, a .md among them. A code file renamed into .changes/ is a change to that code, which git's rename detection,
+// which skips every other job, for a change to the changelog and images alone, the marks in
+// docs/mark/ among them, and true for any other. An image in a testdata/ folder is code, since a
+// test reads it, and so is a doc's text, a .md among them, and any file in docs/mark/ but an image. A code file renamed into .changes/ is a change to that code, which git's rename detection,
 // on by default, would print by its new name alone, so the step reads the diff with --no-renames. A
 // list of names past what a pipe holds is read whole: a grep -q reading a pipe ends at its first
 // match, its writer then ends on SIGPIPE, and pipefail makes that the pipeline's failure, which a !
@@ -144,7 +144,6 @@ func TestScopeSkipsTheJobsOnlyForAChangeOfNoCode(t *testing.T) {
 				t.Helper()
 				write(t, repo, map[string]string{
 					"docs/mark/go-testkit-small.svg": "<svg/>\n",
-					"docs/mark/README":               "the marks\n",
 					"a.png":                          "png\n",
 					"docs/b.jpg":                     "jpg\n",
 					"img/c.jpeg":                     "jpeg\n",
@@ -168,6 +167,14 @@ func TestScopeSkipsTheJobsOnlyForAChangeOfNoCode(t *testing.T) {
 			change: func(t *testing.T, repo string, _ []string) {
 				t.Helper()
 				write(t, repo, map[string]string{"testdata/a.svg": "<svg/>\n"})
+			},
+			code: "true",
+		},
+		{
+			name: "a file in docs/mark/ that is not an image",
+			change: func(t *testing.T, repo string, _ []string) {
+				t.Helper()
+				write(t, repo, map[string]string{"docs/mark/x.go": text, "docs/mark/README": "the marks\n"})
 			},
 			code: "true",
 		},
