@@ -69,11 +69,6 @@ packages:
     job: the hooks folder held to pre-push alone, a regular file, in a test no package imports
     may: []
     tests-may: [.]
-  - path: internal/workflows
-    role: leaf
-    job: the test workflow's scope step, run as Actions runs it, held to skipping the jobs for a change to the changelog alone, in a test no package imports
-    may: []
-    tests-may: [.]
   - path: internal/example/quickstart
     role: example
     job: the README's quick starts, a TestMain that calls Main and one test for each of testkit, canary, sizecap and fake, compiled and run as written
