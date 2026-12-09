@@ -34,8 +34,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
-  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every job.
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/), the marks (docs/mark/) and images (.svg,
+  # .png, .jpg, .jpeg, .gif, .webp) outside any testdata/ runs no other job, and verdict passes it: none of them can
+  # break a build or a test, public-text still reads them, and the release tier proves the tagged tree on every
+  # system. Anything else runs every job, other docs and any .md among them.
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,13 +63,18 @@ jobs:
             # prints each name as it is, where git would quote one. grep reads the list from a file, never a pipe
             # whose writer a grep -q that ends early leaves to die of SIGPIPE, and only its "no match" (exit 1)
             # skips the jobs: a diff that fails or prints nothing, or a grep that fails, runs them all
-            # (internal/workflows).
+            # (internal/workflows). A file in a testdata/ folder is code whatever its name, since a test reads it:
+            # the second grep finds one, and only its "no match" skips the jobs.
             list=$(mktemp)
             if git diff --name-only --no-renames -z HEAD^1 HEAD > "$list" && [ -s "$list" ]; then
               found=0
-              grep -qzvE '^(CHANGELOG\.md|\.changes/.+)$' "$list" || found=$?
+              grep -qzvE '^(CHANGELOG\.md|\.changes/.+|docs/mark/.+|.+\.(svg|png|jpe?g|gif|webp))$' "$list" || found=$?
               if [ "$found" -eq 1 ]; then
-                code=false
+                testdata=0
+                grep -qzE '(^|/)testdata/' "$list" || testdata=$?
+                if [ "$testdata" -eq 1 ]; then
+                  code=false
+                fi
               fi
             fi
             files=$(tr '\0' '\n' < "$list")
