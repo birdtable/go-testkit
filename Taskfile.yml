@@ -540,7 +540,16 @@ tasks:
   # each line is named by its member.
   ci:
     desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
-    deps: [fmt, vet, lint, workflows, build, graph, api, size, secrets, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [ci-lint, ci-rest]
+
+  # ci's two halves, which CI runs as two jobs on Windows, where one is over the time budget: ci-lint holds
+  # golangci-lint's members, ci-rest the others. They have no desc, so task --list leaves them out. A new member
+  # of ci goes into one of the two.
+  ci-lint:
+    deps: [lint, contain-lint]
+
+  ci-rest:
+    deps: [fmt, vet, workflows, build, graph, api, size, secrets, verify, licenses, changelog, contain-vet, contain-build, contain-deps, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-verify, taskfile-licenses, taskfile-api]
 
   # The release tier: every check, the whole suite included, with vuln and verify every time.
   release:
