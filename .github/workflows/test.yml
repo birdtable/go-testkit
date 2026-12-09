@@ -92,14 +92,28 @@ jobs:
   # actionlint; the module graph; the API gate; the size ceiling; gitleaks over the whole history; go mod verify and
   # tidy; the licences; and changie's parse of every .changes/unreleased entry. It runs on Windows too, where the
   # Taskfile's commands and the pinned tools run as a Windows contributor runs them. --output=prefixed names each line
-  # by its member, and --concurrency keeps the members on a three-core runner from running all at once.
+  # by its member, and --concurrency keeps the members on a three-core runner from running all at once. On Windows it
+  # is two jobs, ci-lint and ci-rest, task ci's two halves, since one job is over ten minutes.
   checks:
     if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
         # Linux and Windows on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
-        os: [ubuntu-latest, windows-latest, ubuntu-24.04-arm, windows-11-arm]
+        include:
+          - os: ubuntu-latest
+            task: ci
+          - os: windows-latest
+            task: ci-lint
+          - os: windows-latest
+            task: ci-rest
+          - os: ubuntu-24.04-arm
+            task: ci
+          - os: windows-11-arm
+            task: ci-lint
+          - os: windows-11-arm
+            task: ci-rest
+    name: checks (${{ matrix.os }}${{ matrix.task != 'ci' && format(', {0}', matrix.task) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     defaults:
@@ -119,24 +133,38 @@ jobs:
       # task ci's members each have a time limit sized for a warm cache, and go-task starts them in no fixed order, so
       # a member that meets a cold cache beside the lint members, which run a dozen golangci-lint processes each, runs
       # out of time. This step does that first build once, outside every member's limit: each module's dependencies,
-      # each pinned tool (tools/<name>.mod is named after its tool), and the standard library for each system the
-      # members read. Nothing is kept between runs: the caches are this job's own.
+      # each pinned tool task ci runs (tools/<name>.mod is named after its tool), and the standard library for each
+      # system the members read. On Windows each half warms what its own members build: ci-lint golangci-lint and the
+      # systems it lints, ci-rest the other tools and every system. Nothing is kept between runs: the caches are this job's own.
       - name: warm the module and build caches
         timeout-minutes: 30
+        env:
+          TASK: ${{ matrix.task }}
         run: |
           go mod download
           (cd contain && go mod download)
           (cd taskfile && go mod download)
-          for m in tools/*.mod; do
-            t=$(basename "$m" .mod)
-            go tool -modfile="$m" -n "$t" > /dev/null
+          tools="task actionlint apidiff changie gitleaks go-licenses"
+          systems="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le"
+          if [ "$TASK" = ci-lint ]; then
+            tools=task
+            arch=$(go env GOARCH)
+            systems="linux/$arch darwin/$arch windows/$arch aix/ppc64 illumos/amd64 solaris/amd64"
+          fi
+          for t in $tools; do
+            go tool -modfile="tools/$t.mod" -n "$t" > /dev/null
           done
-          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le; do
+          if [ "$TASK" != ci-rest ]; then
+            CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint > /dev/null
+          fi
+          for p in $systems; do
             CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
           done
-      - name: task ci
+      - name: task ${{ matrix.task }}
         timeout-minutes: 30
-        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 ci
+        env:
+          TASK: ${{ matrix.task }}
+        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 "$TASK"
 
   # The gragas rulebook's measure: golangci-lint by the preset-based .golangci.yml for each system, its findings
   # counted by linter, and what gragas check, pinned in tools/gragas.mod, finds against the rulebook .gragas/pin.yaml
