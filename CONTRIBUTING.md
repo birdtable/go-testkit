@@ -26,14 +26,16 @@ What runs where:
   push without it is refused), gitleaks reads its commits, and `go build` and `go vet` run on the
   packages it changes. It runs no test, race, vulnerability or lint step. A clone with no such list
   leaves `task hooks` out: CI reads every pull request the same.
-- **CI** (`.github/workflows/test.yml`) runs on every pull request: go vet and go test with the race
-  detector, shuffled, with no skip, in each of the three modules, on Linux, macOS and Windows;
-  govulncheck over each, on Linux with `GOOS` set for linux, darwin and windows; and `task ci` on
-  Linux and Windows, whose members set `GOOS` for each system themselves: gofmt, vet and build for every system
-  with aix, illumos and solaris, golangci-lint, actionlint, the module graph, the API gate, the size
-  ceiling, gitleaks over the history, go mod verify and tidy, the licences, and a parse of every
-  `.changes/unreleased` entry, for each module. The test job is the one macOS job, as the hosted
-  macOS runners are few. A pull request lands on green CI and a review.
+- **CI** (`.github/workflows/test.yml`) runs on every pull request. It calls the shared `go-lib.yml`
+  of birdtable/ci, which runs go test with the race detector, shuffled, with no skip, in each of the
+  three modules, on Linux and Windows (amd64 and arm64) and macOS (Windows on arm64 has no race
+  detector), with go vet, golangci-lint, govulncheck for linux and the dependency, docs and workflow
+  checks. Its own jobs run govulncheck for darwin and windows, the gragas rulebook's measure, and
+  `task ci` on Linux and Windows, whose members set `GOOS` for each system themselves: gofmt, vet and
+  build for every system with aix, illumos and solaris, golangci-lint, actionlint, the module graph,
+  the API gate, the size ceiling, gitleaks over the history, go mod verify and tidy, the licences,
+  and a parse of every `.changes/unreleased` entry, for each module. The tests are the one macOS job,
+  as the hosted macOS runners are few. A pull request lands on green CI and a review.
 - **A release** runs `task release`, every check above with the whole suite, on the release host.
 
 The commit and release tiers run their members side by side and hold them to the time budget in

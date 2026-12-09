@@ -1,0 +1,7 @@
+# The actions this repository pins by commit, kept current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
