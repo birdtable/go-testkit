@@ -43,8 +43,7 @@ jobs:
   # standard library advisory can reach one system alone (GO-2026-6604 reached Windows alone). govulncheck reads the
   # files GOOS and GOARCH select, so it runs on Linux for both.
   govulncheck:
-    needs: [ci]
-    if: ${{ !cancelled() && needs.ci.outputs.skip != 'true' && github.event.pull_request.draft != true }}
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -95,8 +94,7 @@ jobs:
   # Taskfile's commands and the pinned tools run as a Windows contributor runs them. --output=prefixed names each line
   # by its member, and --concurrency keeps the members on a three-core runner from running all at once.
   checks:
-    needs: [ci]
-    if: ${{ !cancelled() && needs.ci.outputs.skip != 'true' && github.event.pull_request.draft != true }}
+    if: github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -146,8 +144,7 @@ jobs:
   # needs git named in its settings and the golangci-lint plugin added and approved; the plugin is gragas's own bundle
   # at the commit the rc.2 tag names, and its approval is by the digest gragas's tools.yaml pins for it.
   gragas:
-    needs: [ci]
-    if: ${{ !cancelled() && needs.ci.outputs.skip != 'true' && github.event.pull_request.draft != true }}
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 180
     defaults:
@@ -234,8 +231,11 @@ jobs:
           echo "os-files findings, by file:"
           jq -r '.findings[] | select(.kind == "os-files") | tostring' "$doc"
 
+  # checks, gragas and govulncheck wait for no job: after the shared call, the run is over ten minutes. They run on a
+  # change with no code too.
+
   # The one check of this workflow that main's rules require, beside public-text. Red unless every job is green, or
-  # skipped because the change reaches no code or the pull request is a draft.
+  # skipped because the pull request is a draft.
   verdict:
     if: ${{ always() }}
     needs: [ci, govulncheck, checks, gragas]
@@ -245,4 +245,4 @@ jobs:
       - uses: birdtable/ci/actions/verdict@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
         with:
           needs: ${{ toJSON(needs) }}
-          may-skip: ${{ (needs.ci.outputs.skip == 'true' || github.event.pull_request.draft == true) && '["govulncheck", "checks", "gragas"]' || '[]' }}
+          may-skip: ${{ github.event.pull_request.draft == true && '["govulncheck", "checks", "gragas"]' || '[]' }}
