@@ -566,3 +566,104 @@ tasks:
   release-members:
     internal: true
     deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
+
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  ci-govulncheck:
+    desc: 'test.yml''s govulncheck job, as birdtable/ci tools/callers moved it'
+    env:
+      GOTOOLCHAIN: local
+    cmds:
+      - |
+        go version
+        bin=$(go tool -modfile=tools/govulncheck.mod -n govulncheck)
+        echo "govulncheck for $TARGET_GOOS/$TARGET_GOARCH"
+        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" ./...
+        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C contain ./...
+        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C taskfile ./...
+
+  ci-checks:
+    desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
+    cmds:
+      - |
+        go mod download
+        (cd contain && go mod download)
+        (cd taskfile && go mod download)
+        tools="task actionlint apidiff changie gitleaks go-licenses"
+        systems="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le"
+        if [ "$TASK" = ci-lint ]; then
+          tools=task
+          arch=$(go env GOARCH)
+          systems="linux/$arch darwin/$arch windows/$arch aix/ppc64 illumos/amd64 solaris/amd64"
+        fi
+        for t in $tools; do
+          go tool -modfile="tools/$t.mod" -n "$t" > /dev/null
+        done
+        if [ "$TASK" != ci-rest ]; then
+          CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint > /dev/null
+        fi
+        for p in $systems; do
+          CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
+        done
+      - |
+        go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 "$TASK"
+
+  ci-gragas:
+    desc: 'test.yml''s gragas job, as birdtable/ci tools/callers moved it'
+    env:
+      PIN: 'sha256:4f4a86c3f0bbe017410d5b7535aeb4f62f3e091b0f32db4d8fed567c00811570'
+    cmds:
+      - |
+        bin=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
+        for goos in linux darwin windows; do
+          code=0
+          GOOS=$goos "$bin" run --allow-parallel-runners --timeout 20m \
+            --output.json.path="$RUNNER_TEMP/lint-$goos.json" --output.text.path=stdout ./... || code=$?
+          echo "golangci-lint for $goos ended $code"
+          if [ "$code" -gt 1 ]; then echo "golangci-lint for $goos could not run"; exit 1; fi
+        done
+        {
+          echo "### golangci-lint, by linter (a finding on several systems counts once)"
+          echo
+          echo "| linter | findings |"
+          echo "| --- | --- |"
+          jq -s -r '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text])
+            | group_by(.FromLinter) | map({l: .[0].FromLinter, n: length}) | sort_by(-.n, .l)[]
+            | "| \(.l) | \(.n) |"' "$RUNNER_TEMP"/lint-*.json
+          echo "| all | $(jq -s '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text]) | length' "$RUNNER_TEMP"/lint-*.json) |"
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+      - |
+        lint=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
+        version=$(awk '$1 == "github.com/golangci/golangci-lint/v2" {print $2}' tools/golangci-lint.mod)
+        # The bundle leaves the tree, so gragas check reads go-testkit's files alone.
+        mv .gragas-src "$RUNNER_TEMP/gragas-src"
+        conf="${XDG_CONFIG_HOME:-$HOME/.config}/gragas"
+        ( umask 022 && mkdir -p "$conf" && printf 'version: 1\nprograms:\n  git: %s\ntool-paths:\n  %s:\n    golangci-lint@%s: %s\n' "$(command -v git)" "$(pwd -P)" "${version#v}" "$lint" > "$conf/settings.yaml" )
+        cat "$conf/settings.yaml"
+        go tool -modfile=tools/gragas.mod gragas fetch --apply
+        go tool -modfile=tools/gragas.mod gragas plugin add "$RUNNER_TEMP/gragas-src/plugins/golangci-lint/1.0.2" --apply
+        shown=$(go tool -modfile=tools/gragas.mod gragas plugin approve golangci-lint@1.0.2)
+        printf '%s\n' "$shown"
+        digest=$(printf '%s\n' "$shown" | tr -d '\r' | tr '\n' ' ' | tr -s ' ' | grep -oE 'golangci-lint@1\.0\.2 --digest sha256:[0-9a-f]{64} --apply' | grep -oE 'sha256:[0-9a-f]{64}' || true)
+        if [ "$digest" != "$PIN" ]; then echo "the screen shows '$digest', and gragas pins $PIN, so nothing is approved"; exit 1; fi
+        go tool -modfile=tools/gragas.mod gragas plugin approve golangci-lint@1.0.2 --digest "$digest" --apply
+      - |
+        code=0
+        go tool -modfile=tools/gragas.mod gragas check --plain || code=$?
+        echo "gragas check ended $code"
+        if [ "$code" -gt 1 ]; then exit 1; fi
+        doc="$RUNNER_TEMP/check.json"
+        go tool -modfile=tools/gragas.mod gragas check --json > "$doc" || true
+        {
+          echo "### gragas check: $(jq -r .word "$doc"), by kind and rule"
+          echo
+          echo "| kind | rule | findings |"
+          echo "| --- | --- | --- |"
+          jq -r '.findings | group_by([.kind, .rule]) | map({k: .[0].kind, r: (.[0].rule // "none"), n: length}) | sort_by(-.n)[]
+            | "| \(.k) | \(.r) | \(.n) |"' "$doc"
+          echo "| all | | $(jq '.findings | length' "$doc") |"
+          echo
+          echo "not checked: $(jq '.not_checked | length' "$doc")"
+          jq -r '.not_checked[] | "- \(tostring)"' "$doc"
+        } | tee -a "$GITHUB_STEP_SUMMARY"
+        echo "os-files findings, by file:"
+        jq -r '.findings[] | select(.kind == "os-files") | tostring' "$doc"

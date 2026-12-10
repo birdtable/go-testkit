@@ -1,276 +1,37 @@
-# The merge gate, a caller of birdtable/ci's go-lib.yml: the tests of the three modules (the root, contain and
-# taskfile) under the race detector on Linux and Windows, amd64 and arm64, and on macOS, static checks, govulncheck on
-# Linux, the dependency, docs and workflow checks. Windows on arm64 has no race detector, so its tests run without it.
-# What each shared job does and every setting: birdtable/ci docs/go-lib.md. The jobs here hold what is go-testkit's own:
-# task ci on Linux and Windows, govulncheck for darwin and windows, and the gragas rulebook's measure. A pull request
-# and a run by hand test, and a tag's release is proven by the release tier. A landing on main runs nothing: a pull
-# request lands only while its head is up to date with main. A push from a machine runs only hooks/pre-push, so these
-# jobs are where a change is tested. It holds no secret, and its token reads the repository's contents alone.
+# .github/workflows/test.yml: the go-lib preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-lib.md
 name: test
-
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
-
-# A newer push to the same branch or pull request cancels the run it supersedes.
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   ci:
     uses: birdtable/ci/.github/workflows/go-lib.yml@main
     with:
-      # Every change runs every package: tests here read the README, the issue forms, the Taskfile and the hooks.
-      select: off
+      select: 'off'
       modules: '[".", "contain", "taskfile"]'
-      # Linux and Windows on amd64 and on arm64; macOS is added by default.
       os-pr: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
       race: legs
       no-test-packages: '["github.com/birdtable/go-testkit/internal/example/secondconsumer/sweep", "github.com/birdtable/go-testkit/internal/fakeprogram"]'
-      # The whole history, apidiff's modules, user namespaces on Linux and the volumes canary reads on Windows.
       prepare: .github/ci/prepare.sh
-      # The repository's own api gate, in task ci, accepts the breaks api/breaks records; the shared one does not.
       api: false
-      # The gragas job below adds and approves the lint plugin gragas check needs.
-      gragas: off
-
-  # govulncheck for darwin and windows over each of the three modules: the shared deps job reads linux alone, and a
-  # standard library advisory can reach one system alone (GO-2026-6604 reached Windows alone). govulncheck reads the
-  # files GOOS and GOARCH select, so it runs on Linux for both.
-  govulncheck:
-    if: github.event.pull_request.draft != true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - goos: darwin
-            goarch: arm64
-          - goos: windows
-            goarch: amd64
-    name: govulncheck (${{ matrix.goos }}/${{ matrix.goarch }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    # The standard library govulncheck checks is the toolchain's that runs it. With GOTOOLCHAIN local in its
-    # environment, setup-go installs the version of go.mod's go line, never of a toolchain line go.mod may hold, and
-    # local holds every go command here to it. So this job checks the go line's standard library, a caller's floor.
-    env:
-      GOTOOLCHAIN: local
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # govulncheck is the version tools/govulncheck.mod pins. contain and taskfile are each read with the go-testkit
-      # their go.mod requires, as a program that imports them gets it. govulncheck is built for the runner, with no
-      # GOOS set, since go tool with GOOS set would build it for that system; then GOOS and GOARCH name the system.
-      - name: govulncheck
-        timeout-minutes: 15
-        env:
-          TARGET_GOOS: ${{ matrix.goos }}
-          TARGET_GOARCH: ${{ matrix.goarch }}
-        run: |
-          go version
-          bin=$(go tool -modfile=tools/govulncheck.mod -n govulncheck)
-          echo "govulncheck for $TARGET_GOOS/$TARGET_GOARCH"
-          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" ./...
-          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C contain ./...
-          GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C taskfile ./...
-
-  # checks is task ci over the three modules: gofmt; go vet and go build for linux, darwin and windows on amd64 and
-  # arm64, and for aix, illumos and solaris, vet for linux/mips64le too; golangci-lint for each of those systems;
-  # actionlint; the module graph; the API gate; the size ceiling; gitleaks over the whole history; go mod verify and
-  # tidy; the licences; and changie's parse of every .changes/unreleased entry. It runs on Windows too, where the
-  # Taskfile's commands and the pinned tools run as a Windows contributor runs them. --output=prefixed names each line
-  # by its member, and --concurrency keeps the members on a three-core runner from running all at once. On Windows it
-  # is two jobs, ci-lint and ci-rest, task ci's two halves, since one job is over ten minutes.
-  checks:
-    if: github.event.pull_request.draft != true
-    strategy:
-      fail-fast: false
-      matrix:
-        # Linux and Windows on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
-        include:
-          - os: ubuntu-latest
-            task: ci
-          - os: windows-latest
-            task: ci-lint
-          - os: windows-latest
-            task: ci-rest
-          - os: ubuntu-24.04-arm
-            task: ci
-          - os: windows-11-arm
-            task: ci-lint
-          - os: windows-11-arm
-            task: ci-rest
-    name: checks (${{ matrix.os }}${{ matrix.task != 'ci' && format(', {0}', matrix.task) || '' }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # The whole history and its tags: secrets scans the history, and the API gates read each module's last tag with
-      # git describe.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # task ci's members each have a time limit sized for a warm cache, and go-task starts them in no fixed order, so
-      # a member that meets a cold cache beside the lint members, which run a dozen golangci-lint processes each, runs
-      # out of time. This step does that first build once, outside every member's limit: each module's dependencies,
-      # each pinned tool task ci runs (tools/<name>.mod is named after its tool), and the standard library for each
-      # system the members read. On Windows each half warms what its own members build: ci-lint golangci-lint and the
-      # systems it lints, ci-rest the other tools and every system. Nothing is kept between runs: the caches are this job's own.
-      - name: warm the module and build caches
-        timeout-minutes: 30
-        env:
-          TASK: ${{ matrix.task }}
-        run: |
-          go mod download
-          (cd contain && go mod download)
-          (cd taskfile && go mod download)
-          tools="task actionlint apidiff changie gitleaks go-licenses"
-          systems="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le"
-          if [ "$TASK" = ci-lint ]; then
-            tools=task
-            arch=$(go env GOARCH)
-            systems="linux/$arch darwin/$arch windows/$arch aix/ppc64 illumos/amd64 solaris/amd64"
-          fi
-          for t in $tools; do
-            go tool -modfile="tools/$t.mod" -n "$t" > /dev/null
-          done
-          if [ "$TASK" != ci-rest ]; then
-            CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint > /dev/null
-          fi
-          for p in $systems; do
-            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
-          done
-      - name: task ${{ matrix.task }}
-        timeout-minutes: 30
-        env:
-          TASK: ${{ matrix.task }}
-        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 "$TASK"
-
-  # The gragas rulebook's measure: golangci-lint by the preset-based .golangci.yml for each system, its findings
-  # counted by linter, and what gragas check, pinned in tools/gragas.mod, finds against the rulebook .gragas/pin.yaml
-  # names. It lists and counts and fails on none: it is red only when the lint or the check cannot run. gragas check
-  # needs git named in its settings and the golangci-lint plugin added and approved; the plugin is gragas's own bundle
-  # at the commit the rc.2 tag names, and its approval is by the digest gragas's tools.yaml pins for it.
-  gragas:
-    if: github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # The whole history: gragas check reads it.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: birdtable/gragas
-          ref: c2643de52fd6d1d0e2be13d558e92713792b33e7 # v0.1.0-rc.2
-          path: .gragas-src
-          sparse-checkout: plugins/golangci-lint/1.0.2
-          persist-credentials: false
-      - name: golangci-lint for each system, counted by linter
-        timeout-minutes: 45
-        run: |
-          bin=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
-          for goos in linux darwin windows; do
-            code=0
-            GOOS=$goos "$bin" run --allow-parallel-runners --timeout 20m \
-              --output.json.path="$RUNNER_TEMP/lint-$goos.json" --output.text.path=stdout ./... || code=$?
-            echo "golangci-lint for $goos ended $code"
-            if [ "$code" -gt 1 ]; then echo "golangci-lint for $goos could not run"; exit 1; fi
-          done
-          {
-            echo "### golangci-lint, by linter (a finding on several systems counts once)"
-            echo
-            echo "| linter | findings |"
-            echo "| --- | --- |"
-            jq -s -r '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text])
-              | group_by(.FromLinter) | map({l: .[0].FromLinter, n: length}) | sort_by(-.n, .l)[]
-              | "| \(.l) | \(.n) |"' "$RUNNER_TEMP"/lint-*.json
-            echo "| all | $(jq -s '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text]) | length' "$RUNNER_TEMP"/lint-*.json) |"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: gragas settings, plugin and approval
-        timeout-minutes: 45
-        env:
-          PIN: "sha256:4f4a86c3f0bbe017410d5b7535aeb4f62f3e091b0f32db4d8fed567c00811570"
-        run: |
-          lint=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
-          version=$(awk '$1 == "github.com/golangci/golangci-lint/v2" {print $2}' tools/golangci-lint.mod)
-          # The bundle leaves the tree, so gragas check reads go-testkit's files alone.
-          mv .gragas-src "$RUNNER_TEMP/gragas-src"
-          conf="${XDG_CONFIG_HOME:-$HOME/.config}/gragas"
-          ( umask 022 && mkdir -p "$conf" && printf 'version: 1\nprograms:\n  git: %s\ntool-paths:\n  %s:\n    golangci-lint@%s: %s\n' "$(command -v git)" "$(pwd -P)" "${version#v}" "$lint" > "$conf/settings.yaml" )
-          cat "$conf/settings.yaml"
-          go tool -modfile=tools/gragas.mod gragas fetch --apply
-          go tool -modfile=tools/gragas.mod gragas plugin add "$RUNNER_TEMP/gragas-src/plugins/golangci-lint/1.0.2" --apply
-          shown=$(go tool -modfile=tools/gragas.mod gragas plugin approve golangci-lint@1.0.2)
-          printf '%s\n' "$shown"
-          digest=$(printf '%s\n' "$shown" | tr -d '\r' | tr '\n' ' ' | tr -s ' ' | grep -oE 'golangci-lint@1\.0\.2 --digest sha256:[0-9a-f]{64} --apply' | grep -oE 'sha256:[0-9a-f]{64}' || true)
-          if [ "$digest" != "$PIN" ]; then echo "the screen shows '$digest', and gragas pins $PIN, so nothing is approved"; exit 1; fi
-          go tool -modfile=tools/gragas.mod gragas plugin approve golangci-lint@1.0.2 --digest "$digest" --apply
-      - name: gragas check, counted by kind and rule
-        timeout-minutes: 45
-        run: |
-          code=0
-          go tool -modfile=tools/gragas.mod gragas check --plain || code=$?
-          echo "gragas check ended $code"
-          if [ "$code" -gt 1 ]; then exit 1; fi
-          doc="$RUNNER_TEMP/check.json"
-          go tool -modfile=tools/gragas.mod gragas check --json > "$doc" || true
-          {
-            echo "### gragas check: $(jq -r .word "$doc"), by kind and rule"
-            echo
-            echo "| kind | rule | findings |"
-            echo "| --- | --- | --- |"
-            jq -r '.findings | group_by([.kind, .rule]) | map({k: .[0].kind, r: (.[0].rule // "none"), n: length}) | sort_by(-.n)[]
-              | "| \(.k) | \(.r) | \(.n) |"' "$doc"
-            echo "| all | | $(jq '.findings | length' "$doc") |"
-            echo
-            echo "not checked: $(jq '.not_checked | length' "$doc")"
-            jq -r '.not_checked[] | "- \(tostring)"' "$doc"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "os-files findings, by file:"
-          jq -r '.findings[] | select(.kind == "os-files") | tostring' "$doc"
-
-  # checks, gragas and govulncheck wait for no job: after the shared call, the run is over ten minutes. They run on a
-  # change with no code too.
-
-  # The one check of this workflow that main's rules require, beside public-text. Red unless every job is green, or
-  # skipped because the pull request is a draft.
+      gragas: 'off'
+      build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
+      checks-os: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
+      extra-checks: '["ci-govulncheck", {"task":"ci-checks","systems":["ubuntu-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]}, "ci-gragas"]'
   verdict:
-    if: ${{ always() }}
-    needs: [ci, govulncheck, checks, gragas]
+    if: always()
+    needs: [ci]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: birdtable/ci/actions/verdict@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
+      # A commit of birdtable/ci's main, which Dependabot moves on.
+      - uses: birdtable/ci/actions/verdict@077c7642edae75468549a600da9e600842b5730e # main
         with:
           needs: ${{ toJSON(needs) }}
-          may-skip: ${{ github.event.pull_request.draft == true && '["govulncheck", "checks", "gragas"]' || '[]' }}

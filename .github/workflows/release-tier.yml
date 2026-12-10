@@ -1,142 +1,17 @@
-# Runs the release tier, `task release`, at one commit, once each on Linux, Windows and macOS, on
-# GitHub's hosted runners. It is run by hand alone: the lander dispatches it at a release's sha and
-# reads the run once, in place of a Linux seat. It builds and tests and nothing more: no tag, no
-# publish and no upload. It holds no secret, and its token reads the repository's contents alone.
+# .github/workflows/release-tier.yml: the go-release-proof preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-release-proof.md
 name: release-tier
-
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      sha:
-        description: the full 40-character sha of the commit to run the release tier at
-        required: true
-        type: string
-
 permissions:
   contents: read
-
-# One run per sha: a second dispatch at the same sha cancels the run it finds, and runs alone.
-concurrency:
-  group: release-tier-${{ inputs.sha }}
-  cancel-in-progress: true
-
+  actions: read
 jobs:
-  release:
-    strategy:
-      fail-fast: false
-      matrix:
-        # One macOS job: the organization's repositories share five hosted macOS jobs at once. Linux
-        # and Windows run on amd64 and on arm64, each arm64 row with its amd64 row's steps and timeout.
-        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    # The job's own limit is 180 minutes: a job's limit counts the wait for a runner too, and the
-    # macOS job can wait a long time for one. Each step that runs a test or a tool has 40 minutes,
-    # about three times the slowest job of the first green run, windows-latest's 12m35s: the cap
-    # that holds a hosted runner, which has no budget row in budgets.yaml.
-    timeout-minutes: 180
-    defaults:
-      run:
-        shell: bash
-    steps:
-      # The input reaches the shell through the environment, never spliced into the script. It is
-      # refused unless it is a full sha in lower-case hex: a branch, a tag or a short sha names a
-      # commit that can move or be ambiguous, and the run must prove the one commit it was given.
-      - name: the sha is a full commit sha
-        timeout-minutes: 40
-        env:
-          SHA: ${{ inputs.sha }}
-        run: |
-          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "release-tier: the sha is '$SHA', and wants 40 lower-case hex digits" >&2
-            exit 1
-          fi
-      # The whole history and its tags: secrets scans the history, and the API gates and
-      # internal/contract's tests read each module's last tag with git describe.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-      - name: the checkout is at the sha
-        timeout-minutes: 40
-        env:
-          SHA: ${{ inputs.sha }}
-        run: |
-          head=$(git rev-parse HEAD)
-          if [ "$head" != "$SHA" ]; then
-            echo "release-tier: the checkout is at $head, not at $SHA" >&2
-            exit 1
-          fi
-          echo "release tier at $head"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # As test.yml: contain's Linux tests make a user and PID namespace, which Ubuntu's runners keep
-      # an unprivileged account from (AppArmor's restrict_unprivileged_userns). This lifts that rule
-      # on the runner alone; the tests still run as the runner's own account, with no root.
-      - name: allow unprivileged user namespaces
-        timeout-minutes: 40
-        if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # As test.yml: cmd/apigate's tests build apidiff from tools/apidiff.mod with the network off,
-      # so that file's modules are fetched first. They are golang.org/x modules, all public.
-      - name: fetch apidiff's modules
-        timeout-minutes: 40
-        run: go mod download -modfile=tools/apidiff.mod
-      # As test.yml: canary's volume_windows_test.go reads FAT32, exFAT and ReFS volumes named in
-      # CANARY_VOLUMES, and is red on CI where it names none.
-      - name: mount volumes whose listing gives no file id
-        timeout-minutes: 40
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $folders = @()
-          foreach ($fs in 'fat32', 'exfat', 'refs') {
-            $vhd = Join-Path $env:RUNNER_TEMP "$fs.vhdx"
-            $at = Join-Path $env:RUNNER_TEMP "volume-$fs"
-            $script = Join-Path $env:RUNNER_TEMP "$fs.diskpart"
-            New-Item -ItemType Directory -Path $at | Out-Null
-            @(
-              "create vdisk file=`"$vhd`" maximum=3072 type=expandable",
-              "attach vdisk",
-              "create partition primary",
-              "format fs=$fs quick label=canary",
-              "assign mount=`"$at`""
-            ) | Set-Content -Path $script -Encoding ascii
-            diskpart /s $script
-            if ($LASTEXITCODE -ne 0) { throw "diskpart could not mount a $fs volume" }
-            $folders += $at
-          }
-          "CANARY_VOLUMES=$($folders -join ';')" | Add-Content -Path $env:GITHUB_ENV
-      # As test.yml's checks job: the tier's members each have a time limit sized for a warm cache,
-      # and go-task starts them in no fixed order, so a member that meets a cold cache beside the
-      # lint members, which run a dozen golangci-lint processes each, runs out of time. This step
-      # does that first build once, outside every member's limit: each module's dependencies, each
-      # pinned tool (tools/<name>.mod is named after its tool), and the standard library for each
-      # system the members read. Nothing is kept between runs: the caches are this job's own. shell
-      # is bash on Windows too, as the job's default says, named here because the loops are bash's.
-      - name: warm the module and build caches
-        timeout-minutes: 40
-        shell: bash
-        run: |
-          go mod download
-          (cd contain && go mod download)
-          (cd taskfile && go mod download)
-          for m in tools/*.mod; do
-            t=$(basename "$m" .mod)
-            go tool -modfile="$m" -n "$t" > /dev/null
-          done
-          for p in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le; do
-            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
-          done
-      # The release tier as the Taskfile spells it, every member of it; --output=prefixed names each
-      # line of the log by its member. The tier's members are one list of deps, so task would start
-      # all of them at once. On a hosted runner, with empty caches, they then compiled side by side,
-      # and members ran past their own time limits, which are sized for the tier's own host with
-      # warm caches. --concurrency 3 runs three members at a time, as test.yml's checks job runs
-      # task ci. A member's limit starts when the member starts, so a member waiting its turn is not
-      # charged for the wait. No limit is raised and no member is left out.
-      - name: task release
-        timeout-minutes: 40
-        run: go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 release
+  proof:
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@main
+    with:
+      modules: '[".", "contain", "taskfile"]'
+      os: '["ubuntu-latest", "windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
+      workflow-paths: '[".github/workflows/test.yml"]'
