@@ -27,7 +27,7 @@ jobs:
       build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
       vuln-goos: '["darwin", "linux", "windows"]'
       checks-os: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
-      extra-checks: '[{"task":"ci-checks","systems":["ubuntu-latest","ubuntu-24.04-arm"]}, {"task":"ci-checks-lint","systems":["windows-latest","windows-11-arm"]}, {"task":"ci-checks-rest","systems":["windows-latest","windows-11-arm"]}, "ci-lint-counts"]'
+      extra-checks: '[{"task":"ci-checks", "systems":["ubuntu-latest", "ubuntu-24.04-arm"], "paths":["**"]}, {"task":"ci-checks-lint", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-rest", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-lint-counts", "paths":["**"]}]'
   verdict:
     if: always()
     needs: [ci]
