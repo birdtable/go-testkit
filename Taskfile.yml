@@ -589,47 +589,10 @@ tasks:
   ci-warm:
     internal: true
     cmds:
-      - |
-        go mod download
-        (cd contain && go mod download)
-        (cd taskfile && go mod download)
-        tools="task actionlint apidiff changie gitleaks go-licenses"
-        systems="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le"
-        if [ "{{.JOB}}" = ci-lint ]; then
-          tools=task
-          arch=$(go env GOARCH)
-          systems="linux/$arch darwin/$arch windows/$arch aix/ppc64 illumos/amd64 solaris/amd64"
-        fi
-        for t in $tools; do
-          go tool -modfile="tools/$t.mod" -n "$t" > /dev/null
-        done
-        if [ "{{.JOB}}" != ci-rest ]; then
-          CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint > /dev/null
-        fi
-        for p in $systems; do
-          CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build std
-        done
+      - bash .github/ci/ci-warm.sh {{.JOB}}
       - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
 
   ci-lint-counts:
     desc: 'every lint finding of the whole tree, counted by linter for each system; findings do not fail it'
     cmds:
-      - |
-        bin=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint)
-        for goos in linux darwin windows; do
-          code=0
-          GOOS=$goos "$bin" run --allow-parallel-runners --timeout 20m \
-            --output.json.path="$RUNNER_TEMP/lint-$goos.json" --output.text.path=stdout ./... || code=$?
-          echo "golangci-lint for $goos ended $code"
-          if [ "$code" -gt 1 ]; then echo "golangci-lint for $goos could not run"; exit 1; fi
-        done
-        {
-          echo "### golangci-lint, by linter (a finding on several systems counts once)"
-          echo
-          echo "| linter | findings |"
-          echo "| --- | --- |"
-          jq -s -r '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text])
-            | group_by(.FromLinter) | map({l: .[0].FromLinter, n: length}) | sort_by(-.n, .l)[]
-            | "| \(.l) | \(.n) |"' "$RUNNER_TEMP"/lint-*.json
-          echo "| all | $(jq -s '[.[].Issues[]] | unique_by([.FromLinter, .Pos.Filename, .Pos.Line, .Pos.Column, .Text]) | length' "$RUNNER_TEMP"/lint-*.json) |"
-        } | tee -a "$GITHUB_STEP_SUMMARY"
+      - bash .github/ci/ci-lint-counts.sh
