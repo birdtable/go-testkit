@@ -566,3 +566,33 @@ tasks:
   release-members:
     internal: true
     deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
+
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  ci-checks:
+    desc: 'the checks job on Linux: warm the caches, then task ci'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: ci}
+
+  ci-checks-lint:
+    desc: 'the lint half of the checks job on Windows: warm the caches, then task ci-lint'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: ci-lint}
+
+  ci-checks-rest:
+    desc: 'the other half of the checks job on Windows: warm the caches, then task ci-rest'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: ci-rest}
+
+  ci-warm:
+    internal: true
+    cmds:
+      - bash .github/ci/ci-warm.sh {{.JOB}}
+      - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
+
+  ci-lint-counts:
+    desc: 'every lint finding of the whole tree, counted by linter for each system; findings do not fail it'
+    cmds:
+      - bash .github/ci/ci-lint-counts.sh
