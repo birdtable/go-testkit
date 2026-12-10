@@ -568,19 +568,6 @@ tasks:
     deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
-  ci-govulncheck:
-    desc: 'test.yml''s govulncheck job, as birdtable/ci tools/callers moved it'
-    env:
-      GOTOOLCHAIN: local
-    cmds:
-      - |
-        go version
-        bin=$(go tool -modfile=tools/govulncheck.mod -n govulncheck)
-        echo "govulncheck for $TARGET_GOOS/$TARGET_GOARCH"
-        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" ./...
-        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C contain ./...
-        GOOS=$TARGET_GOOS GOARCH=$TARGET_GOARCH "$bin" -C taskfile ./...
-
   ci-checks:
     desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
     cmds:

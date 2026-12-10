@@ -23,8 +23,9 @@ jobs:
       api: false
       gragas: 'off'
       build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
+      vuln-goos: '["darwin", "linux", "windows"]'
       checks-os: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
-      extra-checks: '["ci-govulncheck", {"task":"ci-checks","systems":["ubuntu-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]}, "ci-gragas"]'
+      extra-checks: '[{"task":"ci-checks","systems":["ubuntu-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]}, "ci-gragas"]'
   verdict:
     if: always()
     needs: [ci]
