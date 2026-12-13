@@ -631,6 +631,12 @@ tasks:
       - task: ci-warm
         vars: {JOB: ci-more}
 
+  ci-release:
+    desc: 'the release tier on a hosted runner: warm the caches, then task release three members at a time'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: release}
+
   ci-warm:
     internal: true
     cmds:
