@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/birdtable/go-testkit/gate/internal/config"
 )
 
 // Budget is the budget step of a repository's tiers: it times a tier and has hatch budget, pinned
@@ -105,12 +107,10 @@ func (b Budget) Step() Step {
 func (b Budget) Hold(ctx context.Context, tier string, start int64, load string, stdout, stderr io.Writer) error {
 	t := b.on(stdout, stderr)
 	if !slices.Contains(b.tiers(), tier) {
-		fmt.Fprintf(stderr, "gate: budget takes a tier, %s, and was given %q\n", strings.Join(b.tiers(), " or "), tier)
-		return ErrUsage
+		return say(stderr, ErrUsage, "gate: budget takes a tier, %s, and was given %q\n", strings.Join(b.tiers(), " or "), tier)
 	}
 	if !loadShape.MatchString(load) {
-		fmt.Fprintf(stderr, "budget: the load is '%s', and wants a load such as 3.21, or none\n", load)
-		return ErrUsage
+		return say(stderr, ErrUsage, "budget: the load is '%s', and wants a load such as 3.21, or none\n", load)
 	}
 	return t.hold(ctx, tier, start, load)
 }
@@ -142,7 +142,7 @@ func (b Budget) on(stdout, stderr io.Writer) *timer {
 		budgets: "budgets.yaml",
 		starts:  filepath.Join(".task", "budget"),
 		host:    runtime.GOOS + "-" + runtime.GOARCH,
-		hosted:  os.Getenv("GITHUB_ACTIONS") != "",
+		hosted:  config.Hosted(),
 		now:     time.Now,
 		stdout:  stdout,
 		stderr:  stderr,
@@ -161,8 +161,7 @@ func (t *timer) run(ctx context.Context, args []string) error {
 		}
 	}
 	if tier == "" {
-		fmt.Fprintf(t.stderr, "gate: budget takes a tier, %s, then start or end with the run, and was given %q\n", strings.Join(t.tiers(), " or "), args)
-		return ErrUsage
+		return say(t.stderr, ErrUsage, "gate: budget takes a tier, %s, then start or end with the run, and was given %q\n", strings.Join(t.tiers(), " or "), args)
 	}
 	which := args[1]
 	switch which {
@@ -176,8 +175,7 @@ func (t *timer) run(ctx context.Context, args []string) error {
 			}
 		}
 		if run == 0 {
-			fmt.Fprintf(t.stderr, "gate: budget %s %s takes the run, go-task's pid ($$), and was given %q\n", tier, which, args[2:])
-			return ErrUsage
+			return say(t.stderr, ErrUsage, "gate: budget %s %s takes the run, go-task's pid ($$), and was given %q\n", tier, which, args[2:])
 		}
 		f := filepath.Join(t.starts, tier+"."+strconv.FormatUint(run, 10))
 		if which == "start" {
@@ -185,8 +183,7 @@ func (t *timer) run(ctx context.Context, args []string) error {
 		}
 		return t.end(ctx, tier, f)
 	}
-	fmt.Fprintf(t.stderr, "gate: budget's step is %q, and wants start or end\n", which)
-	return ErrUsage
+	return say(t.stderr, ErrUsage, "gate: budget's step is %q, and wants start or end\n", which)
 }
 
 // wholeNumber is whether s is whole digits with no leading 0, which a shell's $(( )) and hatch's
@@ -332,8 +329,7 @@ func (b Budget) endArgs(budgets, tier, row string, start int64, l string) []stri
 func (t *timer) end(ctx context.Context, tier, f string) error {
 	data, err := os.ReadFile(t.path(f))
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(t.stderr, "budget: %s is missing, so %s has no start to time from\n", f, tier)
-		return ErrRed
+		return say(t.stderr, ErrRed, "budget: %s is missing, so %s has no start to time from\n", f, tier)
 	}
 	if err != nil {
 		return fmt.Errorf("reading the start: %w", err)
@@ -343,8 +339,7 @@ func (t *timer) end(ctx context.Context, tier, f string) error {
 	}
 	start, l, err := readStart(f, data)
 	if err != nil {
-		fmt.Fprintf(t.stderr, "budget: %v\n", err)
-		return ErrRed
+		return say(t.stderr, ErrRed, "budget: %v\n", err)
 	}
 	return t.hold(ctx, tier, start, l)
 }
@@ -353,8 +348,7 @@ func (t *timer) end(ctx context.Context, tier, f string) error {
 func (t *timer) hold(ctx context.Context, tier string, start int64, l string) error {
 	elapsed := t.now().Unix() - start
 	if elapsed < 0 {
-		fmt.Fprintf(t.stderr, "budget: %s started at %d, after now, so its time would be %ds\n", tier, start, elapsed)
-		return ErrRed
+		return say(t.stderr, ErrRed, "budget: %s started at %d, after now, so its time would be %ds\n", tier, start, elapsed)
 	}
 	named, err := t.named()
 	if err != nil {
@@ -366,8 +360,7 @@ func (t *timer) hold(ctx context.Context, tier string, start int64, l string) er
 		if l != "" {
 			at = " at load " + l
 		}
-		fmt.Fprintf(t.stdout, "%s took %ds%s; %s, so none applies\n", tier, elapsed, at, t.noBudget())
-		return nil
+		return say(t.stdout, nil, "%s took %ds%s; %s, so none applies\n", tier, elapsed, at, t.noBudget())
 	}
 	return t.hatch(ctx, t.endArgs(t.budgets, tier, row, start, l)...)
 }

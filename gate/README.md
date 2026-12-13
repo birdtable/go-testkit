@@ -8,21 +8,31 @@ its own copy of these, in shell or in a Go command of its own; this module is th
 `github.com/birdtable/go-testkit/gate` is a module of its own beside `github.com/birdtable/go-testkit`,
 so that the root keeps to the standard library and a test binary that only isolates links none of it.
 gate imports the standard library only. A repository takes it in a thin command of its own,
-`tools/gate`, with its own go.mod, whose main hands `gate.Main` the steps by name, gate's and its own:
+`tools/gate`, with its own go.mod, whose main hands `gate.Run` the steps by name, gate's and its own,
+with a context that ends at an interrupt, and exits with the code `Run` gives:
 
 ```go
 package main
 
-import "github.com/birdtable/go-testkit/gate"
+import (
+	"context"
+	"os"
+	"os/signal"
+
+	"github.com/birdtable/go-testkit/gate"
+)
 
 func main() {
-	gate.Main(map[string]gate.Step{
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := gate.Run(ctx, map[string]gate.Step{
 		"budget":        gate.Budget{}.Step(),
 		"contract":      gate.Contract(),
 		"size":          gate.Size("ui/testdata"),
 		"secrets-guard": gate.SecretsGuard(),
 		"layers":        layersStep, // the repository's own
-	})
+	}, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 ```
 
@@ -39,7 +49,7 @@ size:
 - 0: the step holds.
 - 1: it does not, or could not finish, or a line it wrote to stdout or stderr was not written. A step
   that is red says why on stderr.
-- 2: the step was given arguments it does not take, or no step, or one `Main` was not handed.
+- 2: the step was given arguments it does not take, or no step, or one `Run` was not handed.
 
 ## The steps
 

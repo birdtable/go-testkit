@@ -21,7 +21,7 @@ func Contract() Step {
 	return contractStep
 }
 
-func contractStep(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+func contractStep(ctx context.Context, args []string, stdout, stderr io.Writer) (err error) {
 	if err := NoArgs("contract", args, stderr); err != nil {
 		return err
 	}
@@ -30,24 +30,21 @@ func contractStep(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return err
 	}
 	if strings.TrimSpace(shallow) != "false" {
-		fmt.Fprintln(stderr, "contract: the clone is shallow, so its last tag may be one it never fetched")
-		return ErrRed
+		return say(stderr, ErrRed, "contract: the clone is shallow, so its last tag may be one it never fetched\n")
 	}
 	base, err := lastTag(ctx)
 	if err != nil {
 		return err
 	}
 	if base == "" {
-		fmt.Fprintln(stdout, "contract: no earlier tag, so no line can have been taken back")
-		return nil
+		return say(stdout, nil, "contract: no earlier tag, so no line can have been taken back\n")
 	}
 	listed, err := Git(ctx, "ls-tree", "--name-only", base, "--", "api/contract.txt")
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(listed) == "" {
-		fmt.Fprintf(stdout, "contract: %s has no api/contract.txt, so no line can have been taken back\n", base)
-		return nil
+		return say(stdout, nil, "contract: %s has no api/contract.txt, so no line can have been taken back\n", base)
 	}
 	old, err := Git(ctx, "show", base+":api/contract.txt")
 	if err != nil {
@@ -57,7 +54,7 @@ func contractStep(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	if err != nil {
 		return fmt.Errorf("opening api: %w", err)
 	}
-	defer closeRoot(api, stderr)
+	defer func() { err = errors.Join(err, closeRoot(api)) }()
 	cur, err := api.ReadFile("contract.txt")
 	if err != nil {
 		return fmt.Errorf("reading the contract: %w", err)
@@ -67,14 +64,14 @@ func contractStep(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return fmt.Errorf("reading the declared breaks: %w", err)
 	}
 	bad := lost(old, string(cur), string(declared))
-	for _, l := range bad {
-		fmt.Fprintf(stderr, "api: api/contract.txt lost a line since %s, and api/breaks/%s.contract.txt does not list it: %s\n", base, base, l)
-	}
 	if len(bad) > 0 {
-		return ErrRed
+		red := ErrRed
+		for _, l := range bad {
+			red = say(stderr, red, "api: api/contract.txt lost a line since %s, and api/breaks/%s.contract.txt does not list it: %s\n", base, base, l)
+		}
+		return red
 	}
-	fmt.Fprintf(stdout, "contract: no line of %s's index is gone unlisted\n", base)
-	return nil
+	return say(stdout, nil, "contract: no line of %s's index is gone unlisted\n", base)
 }
 
 // lost is each line of old that cur lacks and declared does not list. A line ends at \n, and a \r
@@ -113,9 +110,10 @@ func lastTag(ctx context.Context) (string, error) {
 	return strings.TrimSpace(base), nil
 }
 
-// closeRoot closes a folder the step opened, and says so if it cannot.
-func closeRoot(r *os.Root, stderr io.Writer) {
+// closeRoot closes a folder the step opened, and is an error the step gives if it cannot.
+func closeRoot(r *os.Root) error {
 	if err := r.Close(); err != nil {
-		fmt.Fprintf(stderr, "gate: a step left a folder open: %v\n", err)
+		return fmt.Errorf("a step left a folder open: %w", err)
 	}
+	return nil
 }

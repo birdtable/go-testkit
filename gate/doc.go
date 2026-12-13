@@ -1,16 +1,19 @@
 // Package gate is the Go a repository's Taskfile.yml calls in place of shell: the steps of its
 // tiers that had pipes, awk, loops or a scratch folder, made and proved once for every birdtable
-// library. A repository keeps a thin command of its own, tools/gate, whose main hands Main its steps
-// by name, these and its own:
+// library. A repository keeps a thin command of its own, tools/gate, whose main hands Run its steps
+// by name, these and its own, with a context that ends at an interrupt, and exits with Run's code:
 //
 //	func main() {
-//		gate.Main(map[string]gate.Step{
+//		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+//		code := gate.Run(ctx, map[string]gate.Step{
 //			"budget":        gate.Budget{}.Step(),
 //			"contract":      gate.Contract(),
 //			"size":          gate.Size("ui/testdata"),
 //			"secrets-guard": gate.SecretsGuard(),
 //			"layers":        layersStep, // the repository's own
-//		})
+//		}, os.Args[1:], os.Stdout, os.Stderr)
+//		stop()
+//		os.Exit(code)
 //	}
 //
 // and its Taskfile.yml runs it from the top as `go -C tools/gate run . -top {{.ROOT_DIR}} <step>`.

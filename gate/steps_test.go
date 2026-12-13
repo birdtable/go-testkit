@@ -4,23 +4,20 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// repo makes a git repository in a folder of the test's own, changes the test's folder to it, and
-// gives a function that runs git there, failing the test where git fails.
+// repo makes a git repository in the test's folder, which the test has changed to a folder of its own
+// (t.Chdir in the test itself, so that paralleltest reads it as serial), and gives a function that
+// runs git there, failing the test where git fails.
 func repo(t *testing.T) func(args ...string) {
 	t.Helper()
-	dir := t.TempDir()
-	t.Chdir(dir)
 	g := func(args ...string) {
 		t.Helper()
-		c := exec.Command("git", append([]string{"-c", "user.name=gate", "-c", "user.email=gate@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...)
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("git %q: %v: %s", args, err, out)
+		if _, err := Git(t.Context(), append([]string{"-c", "user.name=gate", "-c", "user.email=gate@example.invalid", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...); err != nil {
+			t.Fatal(err)
 		}
 	}
 	g("init", "-q", "-b", "main")
@@ -50,6 +47,7 @@ func step(s Step, args ...string) (int, string, string) {
 // no break file listing it, and the release passes; or a tag on HEAD itself, the release being made,
 // hides the line it takes back from the tag before.
 func TestContractIsRedForALineTakenBackUnlisted(t *testing.T) {
+	t.Chdir(t.TempDir())
 	g := repo(t)
 	const a, b = ".\tTestA\tall\tA holds", ".\tTestB\tall\tB holds"
 	put(t, "api/contract.txt", a+"\n"+b+"\n")
@@ -80,6 +78,7 @@ func TestContractIsRedForALineTakenBackUnlisted(t *testing.T) {
 // What it costs when this fails: a clone that never fetched the last tag holds the tree to an older
 // one, or to none, and a taken-back line passes.
 func TestContractIsRedInAShallowClone(t *testing.T) {
+	t.Chdir(t.TempDir())
 	g := repo(t)
 	put(t, "api/contract.txt", "x\n")
 	g("add", ".")
@@ -118,6 +117,7 @@ func TestLostIsEachLineGoneAndUnlisted(t *testing.T) {
 // What it costs when this fails: the module grows past its ceiling and passes, or a test file, a
 // tool's or an excluded folder's Go counts against it.
 func TestSizeCountsTheNonTestGoLinesUnderTheCeiling(t *testing.T) {
+	t.Chdir(t.TempDir())
 	g := repo(t)
 	put(t, "a.go", "package a\n\nfunc A() {}\n")        // 3
 	put(t, "sub/b.go", "package sub\n")                 // 1, untracked but not ignored
@@ -150,6 +150,7 @@ func TestSizeCountsTheNonTestGoLinesUnderTheCeiling(t *testing.T) {
 // What it costs when this fails: gitleaks scans no history, says it found nothing, and the tier
 // passes having scanned 0 commits.
 func TestSecretsGuardIsRedWhereThereIsNoHistoryOfTheTreesOwn(t *testing.T) {
+	t.Chdir(t.TempDir())
 	g := repo(t)
 	if code, _, errs := step(SecretsGuard()); code != 1 || !strings.Contains(errs, "the repository has no commit") {
 		t.Errorf("secrets-guard with no commit exited %d: %s, and want 1", code, errs)

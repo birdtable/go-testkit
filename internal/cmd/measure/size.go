@@ -416,14 +416,14 @@ import (
 // of io/fs) and modes.go 4 (NoModes' doc of the list it ends with). 11203 is 8.2% over v0.13.1's
 // 10354.
 //
-// Raised by 869 to 12072, by measure, for the gate module, a module of its own: the steps go-shell,
+// Raised by 850 to 12053, by measure, for the gate module, a module of its own: the steps go-shell,
 // go-run and go-console each kept a copy of, moved here as one, so each library's copy goes when it
-// takes gate. budget.go 390 (the budget step, Hold, the host's two spellings and hatch's arguments),
-// run.go 236 (Main, Run, the kept streams and the child helpers), contract.go 121 (the contract step
-// and lost, in process where go-shell and go-console ran internal/contract/removed), size.go 56,
-// secrets.go 39 and doc.go 27. The root, contain and taskfile have not changed. 12072 is 7.8% over
-// v0.14.0's 11203.
-const Ceiling = 12072
+// takes gate. budget.go 383 (the budget step, Hold, the host's two spellings and hatch's arguments),
+// run.go 226 (Run, the kept streams and the child helpers), contract.go 119 (the contract step and
+// lost, in process where go-shell and go-console ran internal/contract/removed), size.go 55,
+// secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts none. The root, contain
+// and taskfile have not changed. 12053 is 7.6% over v0.14.0's 11203.
+const Ceiling = 12053
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

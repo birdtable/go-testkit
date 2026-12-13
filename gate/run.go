@@ -7,18 +7,16 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
-// ErrRed is a step that did not hold, whose reason it has already said. Run exits 1 for it.
+// ErrRed is a step that did not hold, whose reason it has already said. Run gives 1 for it.
 var ErrRed = errors.New("gate: red")
 
-// ErrUsage is a step given arguments it does not take, which it has already said. Run exits 2 for
+// ErrUsage is a step given arguments it does not take, which it has already said. Run gives 2 for
 // it.
 var ErrUsage = errors.New("gate: usage")
 
@@ -27,67 +25,64 @@ var ErrUsage = errors.New("gate: usage")
 // and any other error when it could not finish, which Run prints.
 type Step func(ctx context.Context, args []string, stdout, stderr io.Writer) error
 
-// Main is a gate command's main: it runs the step os.Args names, with a context that ends at an
-// interrupt or SIGTERM, and exits with Run's code.
-func Main(steps map[string]Step) {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := Run(ctx, steps, os.Args[1:], os.Stdout, os.Stderr)
-	stop()
-	os.Exit(code)
-}
-
 // Run runs the step args names, from steps, and gives the exit code: 0 when it holds, 1 when it
 // does not or could not finish, and 2 for a step it does not know or arguments the step does not
 // take. Arguments that open with -top and a folder run the step in that folder, the repository's
-// top.
+// top. A gate command's main hands it a context that ends at an interrupt, os.Args[1:] and the
+// process's streams, and exits with the code it gives.
 //
 // Every line the gate writes goes through a writer that keeps its first failed write, and a step
 // that held but whose lines were not all written exits 1, as a red: a line the gate could not write
-// is never let pass as written. So no step checks a single write of its own.
+// is never let pass as written, even by a step that did not check it.
 func Run(ctx context.Context, steps map[string]Step, args []string, stdout, stderr io.Writer) int {
 	out, errs := &kept{w: stdout}, &kept{w: stderr}
-	code := runStep(ctx, steps, args, out, errs)
-	if code != 0 {
-		return code
+	err := runStep(ctx, steps, args, out, errs)
+	if lost := out.failed(); err == nil && lost != nil {
+		err = fmt.Errorf("a line to stdout was not written, so the step is red: %w", lost)
 	}
-	if err := out.failed(); err != nil {
-		fmt.Fprintf(errs, "gate: a line to stdout was not written, so the step is red: %v\n", err)
+	if err != nil && !errors.Is(err, ErrRed) && !errors.Is(err, ErrUsage) {
+		err = say(errs, ErrRed, "gate: %v\n", err)
+	}
+	switch {
+	case errors.Is(err, ErrUsage):
+		return 2
+	case err != nil, errs.failed() != nil:
 		return 1
+	default:
+		return 0
 	}
-	if errs.failed() != nil {
-		return 1
-	}
-	return 0
 }
 
-func runStep(ctx context.Context, steps map[string]Step, args []string, stdout, stderr io.Writer) int {
+// runStep runs the step args names, in the folder -top names, and gives its error, an error that
+// could not finish led by the step's name.
+func runStep(ctx context.Context, steps map[string]Step, args []string, stdout, stderr io.Writer) error {
 	if len(args) >= 2 && args[0] == "-top" {
 		if err := os.Chdir(args[1]); err != nil {
-			fmt.Fprintf(stderr, "gate: %v\n", err)
-			return 1
+			return say(stderr, ErrRed, "gate: %v\n", err)
 		}
 		args = args[2:]
 	}
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "gate: a step is the first argument: %s\n", strings.Join(names(steps), ", "))
-		return 2
+		return say(stderr, ErrUsage, "gate: a step is the first argument: %s\n", strings.Join(names(steps), ", "))
 	}
 	s, ok := steps[args[0]]
 	if !ok || s == nil {
-		fmt.Fprintf(stderr, "gate: no step %q\n", args[0])
-		return 2
+		return say(stderr, ErrUsage, "gate: no step %q\n", args[0])
 	}
-	switch err := s(ctx, args[1:], stdout, stderr); {
-	case err == nil:
-		return 0
-	case errors.Is(err, ErrUsage):
-		return 2
-	case errors.Is(err, ErrRed):
-		return 1
-	default:
-		fmt.Fprintf(stderr, "gate: %s: %v\n", args[0], err)
-		return 1
+	err := s(ctx, args[1:], stdout, stderr)
+	if err != nil && !errors.Is(err, ErrRed) && !errors.Is(err, ErrUsage) {
+		return fmt.Errorf("%s: %w", args[0], err)
 	}
+	return err
+}
+
+// say writes a line to w and gives err, joined with the write's error where the write failed: a
+// step says why it is red and returns what the write did with it.
+func say(w io.Writer, err error, format string, a ...any) error {
+	if _, werr := fmt.Fprintf(w, format, a...); werr != nil {
+		return errors.Join(err, werr)
+	}
+	return err
 }
 
 // names are the steps' names in order.
@@ -144,7 +139,7 @@ func Child(w io.Writer) io.Writer {
 // let go a second after.
 func Command(ctx context.Context, env []string, name string, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, name, args...)
-	c.Env = append(os.Environ(), env...)
+	c.Env = append(c.Environ(), env...)
 	c.WaitDelay = time.Second
 	return c
 }
@@ -170,8 +165,7 @@ func Tool(ctx context.Context, name string) (string, error) {
 // NoArgs refuses any argument, for a step that takes none: it says so on stderr and is ErrUsage.
 func NoArgs(name string, args []string, stderr io.Writer) error {
 	if len(args) != 0 {
-		fmt.Fprintf(stderr, "gate: %s takes no arguments, and was given %q\n", name, args)
-		return ErrUsage
+		return say(stderr, ErrUsage, "gate: %s takes no arguments, and was given %q\n", name, args)
 	}
 	return nil
 }
@@ -217,20 +211,16 @@ func Together(ctx context.Context, bin, dir string, systems []string, args ...st
 }
 
 // Report prints each result that printed or failed, led by name and its system, and is ErrRed if
-// any of them failed.
+// any of them failed, joined with the error of any line it could not write.
 func Report(stdout io.Writer, name string, systems []string, res []Result) error {
-	red := false
+	var err error
 	for i, r := range res {
 		if len(r.Out) != 0 || r.Err != nil {
-			fmt.Fprintf(stdout, "%s: %s\n%s", name, systems[i], r.Out)
+			err = errors.Join(err, say(stdout, nil, "%s: %s\n%s", name, systems[i], r.Out))
 		}
 		if r.Err != nil {
-			fmt.Fprintf(stdout, "%s: %s: %v\n", name, systems[i], r.Err)
-			red = true
+			err = errors.Join(err, say(stdout, ErrRed, "%s: %s: %v\n", name, systems[i], r.Err))
 		}
 	}
-	if red {
-		return ErrRed
-	}
-	return nil
+	return err
 }

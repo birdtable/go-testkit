@@ -11,6 +11,10 @@ fi
 # GoOffline does, so that file's modules are fetched first. They are golang.org/x modules, all public.
 go mod download -modfile=tools/apidiff.mod
 
+# gate's budget tests run hatch budget from tools/hatch.mod the same way, so that file's modules are fetched first too.
+# hatch and the birdtable modules it requires are public, like the rest.
+go mod download -modfile=tools/hatch.mod
+
 case ${RUNNER_OS:-} in
 Linux)
   # Ubuntu's runners keep an unprivileged account from mapping itself in a new user namespace (AppArmor's

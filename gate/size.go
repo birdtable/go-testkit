@@ -22,14 +22,12 @@ func Size(exclude ...string) Step {
 		spec = append(spec, ":(exclude)"+e)
 	}
 	return func(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-		if len(args) != 1 || !(args[0] == "0" || wholeNumber(args[0])) {
-			fmt.Fprintf(stderr, "gate: size takes the ceiling, a whole number, and was given %q\n", args)
-			return ErrUsage
+		if len(args) != 1 || (args[0] != "0" && !wholeNumber(args[0])) {
+			return say(stderr, ErrUsage, "gate: size takes the ceiling, a whole number, and was given %q\n", args)
 		}
 		limit, err := strconv.Atoi(args[0])
 		if err != nil {
-			fmt.Fprintf(stderr, "gate: size's ceiling %s: %v\n", args[0], err)
-			return ErrUsage
+			return say(stderr, ErrUsage, "gate: size's ceiling %s: %v\n", args[0], err)
 		}
 		list, err := Git(ctx, append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, spec...)...)
 		if err != nil {
@@ -42,14 +40,15 @@ func Size(exclude ...string) Step {
 			}
 			b, err := os.ReadFile(filepath.FromSlash(name))
 			if err != nil {
-				return err
+				return fmt.Errorf("size: %w", err)
 			}
 			n += bytes.Count(b, []byte("\n"))
 		}
-		fmt.Fprintln(stdout, n)
+		if err := say(stdout, nil, "%d\n", n); err != nil {
+			return err
+		}
 		if n > limit {
-			fmt.Fprintf(stderr, "size %d is over the ceiling of %d\n", n, limit)
-			return ErrRed
+			return say(stderr, ErrRed, "size %d is over the ceiling of %d\n", n, limit)
 		}
 		return nil
 	}

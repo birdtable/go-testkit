@@ -2,7 +2,6 @@ package gate
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"strings"
 )
@@ -32,8 +31,7 @@ func secretsGuard(ctx context.Context, args []string, _, stderr io.Writer) error
 		}
 	}
 	if why != "" {
-		fmt.Fprintf(stderr, "secrets: no history to scan: %s, and gitleaks would pass having scanned 0 commits\n", why)
-		return ErrRed
+		return say(stderr, ErrRed, "secrets: no history to scan: %s, and gitleaks would pass having scanned 0 commits\n", why)
 	}
 	return nil
 }
