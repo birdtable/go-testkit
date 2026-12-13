@@ -33,16 +33,9 @@ func Size(exclude ...string) Step {
 		if err != nil {
 			return err
 		}
-		n := 0
-		for name := range strings.SplitSeq(list, "\x00") {
-			if name == "" {
-				continue
-			}
-			b, err := os.ReadFile(filepath.FromSlash(name))
-			if err != nil {
-				return fmt.Errorf("size: %w", err)
-			}
-			n += bytes.Count(b, []byte("\n"))
+		n, err := lines(list)
+		if err != nil {
+			return err
 		}
 		if err := say(stdout, nil, "%d\n", n); err != nil {
 			return err
@@ -52,4 +45,20 @@ func Size(exclude ...string) Step {
 		}
 		return nil
 	}
+}
+
+// lines counts the newlines of each file a NUL-separated git list names, a path from the top.
+func lines(list string) (int, error) {
+	n := 0
+	for name := range strings.SplitSeq(list, "\x00") {
+		if name == "" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.FromSlash(name))
+		if err != nil {
+			return 0, fmt.Errorf("size: %w", err)
+		}
+		n += bytes.Count(b, []byte("\n"))
+	}
+	return n, nil
 }
