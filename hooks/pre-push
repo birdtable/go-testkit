@@ -1,13 +1,15 @@
 #!/bin/sh
-# The pre-push tier: what leaves, and no test. hatch leak, the hatch tools/hatch.mod pins, reads
-# each pushed range: a change under hooks/, the public-text patterns and the private-names list over
-# what it adds, gitleaks over its commits, and go build and go vet of the packages it changes.
-# The tests, race, govulncheck, lint and the release checks run in CI on every pull request
-# (.github/workflows/test.yml). GRAGAS_NAMES_FILE names the private-names list; a push without it
-# is refused. HATCH_ALLOW_HOOKS=1 lets a push that changes hooks/ through, naming the files.
-set -eu
-cd "$(git rev-parse --show-toplevel)"
-exec go tool -modfile=tools/hatch.mod hatch hook pre-push "$@" \
-  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
-  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE,HATCH_MOUNTS \
-  -- go tool -modfile=tools/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE
+# hatch's pre-push shim: the check is the hatch that tools/hatch.mod pins. Change the pin, never this file.
+if [ -e vendor ] || LC_ALL=C grep -aEq '^[[:space:]]*replace([[:space:](]|$)' tools/hatch.mod; then
+	echo 'pre-push: refused: vendor/ or a replace in tools/hatch.mod would stand in for the pinned hatch' >&2
+	exit 2
+fi
+# Each birdtable module there is code in the check: unquoted, and at a release, judged before go builds any of it.
+# The pin is read as bytes: in another locale, or taken for a binary file, a line could go unjudged.
+if LC_ALL=C grep -aq '["`]' tools/hatch.mod || LC_ALL=C sed 's|//.*||' tools/hatch.mod |
+	LC_ALL=C grep -aiE 'birdtable/[^[:space:]]*[[:space:]]+[^[:space:]]' |
+	LC_ALL=C grep -aEvq '[Bb][Ii][Rr][Dd][Tt][Aa][Bb][Ll][Ee]/[^[:space:]]*[[:space:]]+v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)'; then
+	echo 'pre-push: refused: tools/hatch.mod must name each github.com/birdtable module unquoted, at a release vX.Y.Z' >&2
+	exit 2
+fi
+GOWORK=off exec go tool -modfile=tools/hatch.mod hatch hook pre-push --remote="$1" --url="$2"
