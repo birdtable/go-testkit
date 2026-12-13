@@ -45,6 +45,10 @@ vars:
   # there builds against testkit, so a break there is red here. No test
   # runs there; HoldRead skips with NoHold, as Go's syscall package has no Mkfifo there.
   MORE_SYSTEMS: aix/ppc64 illumos/amd64 solaris/amd64
+  # CROSS picks the half of the vet and build members' systems a run takes: main (linux, darwin and
+  # windows) or more (MORE_SYSTEMS and linux/mips64le); empty, the default, takes both. CI's Windows jobs
+  # set it, so each cold run of the cross members stays under the pull request's ten minutes.
+  CROSS: ''
   # CONTAIN_WORK opens each command of a contain member. contain is a module of its own beside the root
   # whose go.mod requires the root at a version (v0.5.0), while a member tests contain against this tree's root,
   # so the member writes a workspace file outside the tree
@@ -91,21 +95,26 @@ tasks:
     desc: go vet for each system, MORE_SYSTEMS too, and linux/mips64le for its 32-bit Stat_t.Dev
     cmds:
       - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
         cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go vet ./...
         timeout: 5m
       - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
         cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go vet ./...
         timeout: 5m
       - cmd: CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./...
+        if: '{{ne .CROSS "main"}}'
         timeout: 5m
 
   build:
     desc: go build for each system, MORE_SYSTEMS too
     cmds:
       - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
         cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
         timeout: 5m
       - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
         cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
         timeout: 5m
 
@@ -302,15 +311,15 @@ tasks:
       - cmd: |
           {{.CONTAIN_WORK}}
           bad=0
-          for os in linux darwin windows; do
+          {{if ne .CROSS "more"}}for os in linux darwin windows; do
             for arch in amd64 arm64; do
               CGO_ENABLED=0 GOOS=$os GOARCH=$arch go vet ./... || bad=1
             done
-          done
-          for p in {{.MORE_SYSTEMS}}; do
+          done{{end}}
+          {{if ne .CROSS "main"}}for p in {{.MORE_SYSTEMS}}; do
             CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go vet ./... || bad=1
           done
-          CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./... || bad=1
+          CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./... || bad=1{{end}}
           exit $bad
         timeout: 5m
 
@@ -320,15 +329,15 @@ tasks:
       - cmd: |
           {{.CONTAIN_WORK}}
           bad=0
-          for os in linux darwin windows; do
+          {{if ne .CROSS "more"}}for os in linux darwin windows; do
             for arch in amd64 arm64; do
               CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || bad=1
             done
           done
-          for p in {{.MORE_SYSTEMS}}; do
+          CGO_ENABLED=1 go build ./... || bad=1{{end}}
+          {{if ne .CROSS "main"}}for p in {{.MORE_SYSTEMS}}; do
             CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build ./... || bad=1
-          done
-          CGO_ENABLED=1 go build ./... || bad=1
+          done{{end}}
           exit $bad
         timeout: 5m
 
@@ -443,12 +452,15 @@ tasks:
     dir: taskfile
     cmds:
       - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
         cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go vet ./...
         timeout: 5m
       - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
         cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go vet ./...
         timeout: 5m
       - cmd: CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./...
+        if: '{{ne .CROSS "main"}}'
         timeout: 5m
 
   taskfile-build:
@@ -456,9 +468,11 @@ tasks:
     dir: taskfile
     cmds:
       - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
         cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
         timeout: 5m
       - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
         cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
         timeout: 5m
 
@@ -540,16 +554,35 @@ tasks:
   # each line is named by its member.
   ci:
     desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
-    deps: [ci-lint, ci-rest]
+    deps: [ci-lint, ci-rest, ci-cross, ci-more]
 
-  # ci's two halves, which CI runs as two jobs on Windows, where one is over the time budget: ci-lint holds
-  # golangci-lint's members, ci-rest the others. They have no desc, so task --list leaves them out. A new member
-  # of ci goes into one of the two.
+  # ci's four parts, which CI runs as four jobs on Windows, where one is over the time budget: ci-lint holds
+  # golangci-lint's members; ci-cross the vet and build members for linux, darwin and windows (CROSS=main);
+  # ci-more those members for MORE_SYSTEMS and linux/mips64le (CROSS=more); ci-rest the others. They have no
+  # desc, so task --list leaves them out. A new member of ci goes into one of the four.
   ci-lint:
     deps: [lint, contain-lint]
 
   ci-rest:
-    deps: [fmt, vet, workflows, build, graph, api, size, secrets, verify, licenses, changelog, contain-vet, contain-build, contain-deps, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api]
+
+  ci-cross:
+    deps:
+      - {task: vet, vars: {CROSS: main}}
+      - {task: build, vars: {CROSS: main}}
+      - {task: contain-vet, vars: {CROSS: main}}
+      - {task: contain-build, vars: {CROSS: main}}
+      - {task: taskfile-vet, vars: {CROSS: main}}
+      - {task: taskfile-build, vars: {CROSS: main}}
+
+  ci-more:
+    deps:
+      - {task: vet, vars: {CROSS: more}}
+      - {task: build, vars: {CROSS: more}}
+      - {task: contain-vet, vars: {CROSS: more}}
+      - {task: contain-build, vars: {CROSS: more}}
+      - {task: taskfile-vet, vars: {CROSS: more}}
+      - {task: taskfile-build, vars: {CROSS: more}}
 
   # The release tier: every check, the whole suite included, with vuln and verify every time.
   release:
@@ -581,10 +614,22 @@ tasks:
         vars: {JOB: ci-lint}
 
   ci-checks-rest:
-    desc: 'the other half of the checks job on Windows: warm the caches, then task ci-rest'
+    desc: 'the checks job on Windows but its lint and cross-system members: warm the caches, then task ci-rest'
     cmds:
       - task: ci-warm
         vars: {JOB: ci-rest}
+
+  ci-checks-cross:
+    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: warm the caches, then task ci-cross'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: ci-cross}
+
+  ci-checks-more:
+    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: warm the caches, then task ci-more'
+    cmds:
+      - task: ci-warm
+        vars: {JOB: ci-more}
 
   ci-release:
     desc: 'the release tier on a hosted runner: warm the caches, then task release three members at a time'
