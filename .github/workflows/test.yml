@@ -5,14 +5,21 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
+# birdtable/ci's standard concurrency block: a pull request or a dispatch cancels this file's older run
+# on the same ref, and no other run is ever cancelled. What it reads: birdtable/ci docs/own-ci.md
 concurrency:
-  group: test-${{ github.ref }}
+  group: >-
+    ${{ (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/drain-')
+    && !startsWith(github.head_ref, 'drain-') && !startsWith(github.ref, 'refs/tags/')
+    && !(github.event.action == 'synchronize' && github.event.pull_request.draft)
+    && github.workflow_ref || github.run_id }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   ci:
-    uses: birdtable/ci/.github/workflows/go-lib.yml@c8493bcb74495357f34b48b5a1d465ade96298e0 # main
+    uses: birdtable/ci/.github/workflows/go-lib.yml@91691dc218fbd333e3d720037beba0a3f2890bd8 # main
     with:
       select: 'off'
       modules: '[".", "contain", "taskfile"]'
@@ -35,7 +42,8 @@ jobs:
     timeout-minutes: 5
     steps:
       # A commit of birdtable/ci's main, which Dependabot moves on.
-      - uses: birdtable/ci/actions/verdict@c8493bcb74495357f34b48b5a1d465ade96298e0 # main
+      - uses: birdtable/ci/actions/verdict@91691dc218fbd333e3d720037beba0a3f2890bd8 # main
         with:
           needs: ${{ toJSON(needs) }}
           proof: true
+          own-ci: true
