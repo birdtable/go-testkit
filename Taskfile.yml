@@ -53,16 +53,18 @@ vars:
   # whose go.mod requires the root at a version (v0.5.0), while a member tests contain against this tree's root,
   # so the member writes a workspace file outside the tree
   # that uses both folders and replaces that one version with this tree's root. Without the replace, go
-  # reads that version's go.mod from the proxy and not this tree's. Its folder is named by the task and by CROSS as well as $$, which
-  # go-task's shell gives every member of a tier alike, as they run side by side: ci-cross and ci-more run
-  # contain-vet and contain-build once each, and without CROSS the two copies shared a folder and the first to
-  # end removed it under the other. The file's go line is the
+  # reads that version's go.mod from the proxy and not this tree's. Its folder is named by the task and by
+  # CONTAIN_CROSS as well as $$, which go-task's shell gives every member of a tier alike, as they run side by
+  # side: ci-cross and ci-more run contain-vet and contain-build once each, and without CROSS the two copies
+  # shared a folder and the first to end removed it under the other. CROSS is carried by the env of those two
+  # members, as a global var cannot see a call's vars. The file's go line is the
   # root's, with no toolchain line, as the root's go.mod has none, so a tool built for the root reads the
   # same standard library. It is removed when the
   # command ends; nothing of it is committed. The member then runs in contain/.
   CONTAIN_WORK: |
-    w="${TMPDIR:-${TEMP:-/tmp}}/testkit-contain-$$-{{.TASK}}{{if .CROSS}}-{{.CROSS}}{{end}}"
+    w="${TMPDIR:-${TEMP:-/tmp}}/testkit-contain-$$-{{.TASK}}${CONTAIN_CROSS:+-$CONTAIN_CROSS}"
     rm -rf "$w"; mkdir -p "$w" || exit 1
+    echo "contain: work folder $w" >&2
     trap 'rm -rf "$w"' EXIT
     (cd "$w" && GOWORK= go work init "{{.ROOT_DIR}}" "{{.ROOT_DIR}}/contain" \
       && GOWORK= go work edit -go=1.27.4 -toolchain=none -replace="github.com/birdtable/go-testkit@v0.5.0={{.ROOT_DIR}}") \
@@ -309,6 +311,8 @@ tasks:
   # workspace file is in force and -modfile is refused.
   contain-vet:
     desc: go vet of contain for each system, MORE_SYSTEMS too, and linux/mips64le
+    env:
+      CONTAIN_CROSS: '{{.CROSS}}'
     cmds:
       - cmd: |
           {{.CONTAIN_WORK}}
@@ -327,6 +331,8 @@ tasks:
 
   contain-build:
     desc: go build of contain for each system, MORE_SYSTEMS too, and on this one with cgo, which links libcap/psx's C
+    env:
+      CONTAIN_CROSS: '{{.CROSS}}'
     cmds:
       - cmd: |
           {{.CONTAIN_WORK}}
