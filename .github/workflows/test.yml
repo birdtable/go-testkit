@@ -25,7 +25,7 @@ jobs:
     uses: birdtable/ci/.github/workflows/go-lib.yml@e4c23e22d7999b6abb0f7abe73446f3263454941 # main
     with:
       select: 'off'
-      modules: '[".", "contain", "taskfile"]'
+      modules: '[".", "contain", "taskfile", "gate"]'
       os-pr: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
       race: legs
       no-test-packages: '["github.com/birdtable/go-testkit/internal/example/secondconsumer/sweep", "github.com/birdtable/go-testkit/internal/fakeprogram"]'

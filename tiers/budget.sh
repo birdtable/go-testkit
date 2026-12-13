@@ -1,8 +1,9 @@
-# The budget step of each tier, on go-proc's and go-files' gate/budget.sh. A tier's cmds source it
+# The budget step of each tier, on go-proc's and go-files' gate/budget.sh (here tiers/, since gate/
+# is the module go-testkit/gate). A tier's cmds source it
 # with its tier and step set in literal words of Taskfile.yml, so go-task's own interpreter runs it on
 # every system and no sh need be on the path:
 #
-#   tier=pre-commit; step=start; . ./gate/budget.sh
+#   tier=pre-commit; step=start; . ./tiers/budget.sh
 #
 # pre-commit and release start and end with it. start reads the 1-minute load with hatch, then
 # writes the tier's start in seconds and that load to .task/budget/<tier>.<pid>. The pid is go-task's

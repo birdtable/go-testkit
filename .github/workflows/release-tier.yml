@@ -28,7 +28,7 @@ jobs:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
       os-proof: 'off'
-      modules: '[".", "contain", "taskfile"]'
+      modules: '[".", "contain", "taskfile", "gate"]'
       build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
       api: 'false'
       prepare: .github/ci/prepare.sh

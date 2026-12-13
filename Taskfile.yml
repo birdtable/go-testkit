@@ -5,7 +5,7 @@ version: "3"
 # (deps:), each member with a timeout: on its cmds line, never under a minute
 # and at least three times the member's measured time, so a first run that builds the
 # pinned tool fits too. A member waits only for one it needs; none of these needs
-# another, so none waits. The commit and release tiers' budget step is gate/budget.sh, which has
+# another, so none waits. The commit and release tiers' budget step is tiers/budget.sh, which has
 # hatch budget hold each to its elapsed seconds in budgets.yaml. hatch is pinned in tools/hatch.mod
 # and called through go tool, as test calls hatch tests. The tiers are go-proc's, which
 # testkit's code came from. The push tier is hatch leak alone, with no test and no budget:
@@ -27,12 +27,12 @@ env:
 
 vars:
   TOOL: go tool -modfile=tools
-  # TASKFILE_TOOL is TOOL for the taskfile members, which run in taskfile/, one folder below tools/.
+  # TASKFILE_TOOL is TOOL for the taskfile and gate members, which run in taskfile/ and gate/, one folder below tools/.
   TASKFILE_TOOL: go tool -modfile=../tools
   GORACE_TESTS: '${GORACE:+$GORACE }atexit_sleep_ms=0'
   # RACE is -race on the systems Go has a race detector for, as go env names this one, and empty on
   # the others: the list is Go's own, internal/platform's RaceDetectorSupported in go1.27. There test,
-  # contain-test and taskfile-test run the same tests without -race. windows/arm64, a CI runner, is one
+  # contain-test, taskfile-test and gate-test run the same tests without -race. windows/arm64, a CI runner, is one
   # of them.
   RACE:
     sh: |
@@ -118,12 +118,12 @@ tasks:
         cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
         timeout: 5m
 
-  # lint holds the root and the module taskfile, each for the three systems and MORE_SYSTEMS, all at once:
-  # taskfile's lints ran one after another in a member of their own, which made it the tier's
+  # lint holds the root and the modules taskfile and gate, each for the three systems and MORE_SYSTEMS, all
+  # at once: taskfile's lints ran one after another in a member of their own, which made it the tier's
   # longest member but the tests. The lint is built once, for this host, as go tool with
-  # GOOS set would build it for that system; taskfile/ finds the root's .golangci.yml above it.
+  # GOOS set would build it for that system; taskfile/ and gate/ find the root's .golangci.yml above them.
   lint:
-    desc: golangci-lint of the root and taskfile, for each of the three systems and MORE_SYSTEMS, run together
+    desc: golangci-lint of the root, taskfile and gate, for each of the three systems and MORE_SYSTEMS, run together
     cmds:
       - cmd: |
           bin=$(CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint) || exit 1
@@ -133,11 +133,15 @@ tasks:
             pids="$pids $!"
             (cd taskfile && CGO_ENABLED=0 GOOS=$os "$bin" run --allow-parallel-runners ./...) &
             pids="$pids $!"
+            (cd gate && CGO_ENABLED=0 GOOS=$os "$bin" run --allow-parallel-runners ./...) &
+            pids="$pids $!"
           done
           for p in {{.MORE_SYSTEMS}}; do
             CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} "$bin" run --allow-parallel-runners ./... &
             pids="$pids $!"
             (cd taskfile && CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} "$bin" run --allow-parallel-runners ./...) &
+            pids="$pids $!"
+            (cd gate && CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} "$bin" run --allow-parallel-runners ./...) &
             pids="$pids $!"
           done
           bad=0
@@ -199,7 +203,7 @@ tasks:
 
   # api is the API gate of the root module, cmd/apigate's: the systems alike, the breaks since the last
   # tag and the marks, as a library runs it. It runs in task ci and the
-  # release tier, as contain-api and taskfile-api do.
+  # release tier, as contain-api, taskfile-api and gate-api do.
   api:
     desc: the root's three systems differ as api/systems.txt says, the breaks since the last tag are api/breaks/<version>.txt's, and api/marks.txt names what is there
     cmds:
@@ -515,18 +519,88 @@ tasks:
       - cmd: go run ./cmd/apigate -dir taskfile
         timeout: 2m
 
-  # Each tier's budget step is gate/budget.sh, its tier and step set here in literal words, as its
+  # The gate members are the taskfile members for the module gate, run in gate/: the steps a library's
+  # tools/gate hands gate.Main. gate requires the root at a tag (its tests call testkit's Main), and
+  # imports nothing of it, so a member needs no workspace file. Its budget tests run hatch from the
+  # root's tools/hatch.mod, one folder up, as a library's tools/gate runs it from that library's top.
+  gate-vet:
+    desc: go vet of gate for each system, MORE_SYSTEMS too, and linux/mips64le
+    dir: gate
+    cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go vet ./...
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go vet ./...
+        timeout: 5m
+      - cmd: CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./...
+        if: '{{ne .CROSS "main"}}'
+        timeout: 5m
+
+  gate-build:
+    desc: go build of gate for each system, MORE_SYSTEMS too
+    dir: gate
+    cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
+        timeout: 5m
+
+  gate-test:
+    desc: gate's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
+    dir: gate
+    cmds:
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
+        timeout: 5m
+
+  gate-vuln:
+    desc: govulncheck over gate and what it takes
+    dir: gate
+    cmds:
+      - cmd: '{{.TASKFILE_TOOL}}/govulncheck.mod govulncheck ./...'
+        timeout: 10m
+
+  gate-verify:
+    desc: go mod verify of gate, and go mod tidy would change nothing
+    dir: gate
+    cmds:
+      - cmd: go mod verify
+        timeout: 2m
+      - cmd: go mod tidy -diff
+        timeout: 2m
+
+  gate-licenses:
+    desc: every module gate takes is under a licence we may ship
+    dir: gate
+    cmds:
+      - cmd: '{{.TASKFILE_TOOL}}/go-licenses.mod go-licenses check ./... --allowed_licenses=BSD-2-Clause,BSD-3-Clause,MIT,Apache-2.0,ISC'
+        timeout: 10m
+
+  # gate-api is taskfile-api for gate: its tags are gate/v*.
+  gate-api:
+    desc: the API gate of gate, cmd/apigate's, from gate/api/
+    cmds:
+      - cmd: go run ./cmd/apigate -dir gate
+        timeout: 2m
+
+  # Each tier's budget step is tiers/budget.sh, its tier and step set here in literal words, as its
   # comment says why: no start, load or tier rides a Task var, which the caller's environment would
   # set over the tier's own. pre-commit and release start and end with it, and keep the start per
   # run, so two runs of one tier each time themselves.
   pre-commit:
     desc: the tier a commit runs
     cmds:
-      - cmd: tier=pre-commit; step=start; . ./gate/budget.sh
+      - cmd: tier=pre-commit; step=start; . ./tiers/budget.sh
         silent: true
         timeout: 1m
       - task: pre-commit-members
-      - cmd: tier=pre-commit; step=end; . ./gate/budget.sh
+      - cmd: tier=pre-commit; step=end; . ./tiers/budget.sh
         silent: true
         timeout: 2m
 
@@ -564,7 +638,7 @@ tasks:
     deps: [lint, contain-lint]
 
   ci-rest:
-    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api, gate-verify, gate-licenses, gate-api]
 
   ci-cross:
     deps:
@@ -574,6 +648,8 @@ tasks:
       - {task: contain-build, vars: {CROSS: main}}
       - {task: taskfile-vet, vars: {CROSS: main}}
       - {task: taskfile-build, vars: {CROSS: main}}
+      - {task: gate-vet, vars: {CROSS: main}}
+      - {task: gate-build, vars: {CROSS: main}}
 
   ci-more:
     deps:
@@ -583,22 +659,24 @@ tasks:
       - {task: contain-build, vars: {CROSS: more}}
       - {task: taskfile-vet, vars: {CROSS: more}}
       - {task: taskfile-build, vars: {CROSS: more}}
+      - {task: gate-vet, vars: {CROSS: more}}
+      - {task: gate-build, vars: {CROSS: more}}
 
   # The release tier: every check, the whole suite included, with vuln and verify every time.
   release:
     desc: the tier a release runs
     cmds:
-      - cmd: tier=release; step=start; . ./gate/budget.sh
+      - cmd: tier=release; step=start; . ./tiers/budget.sh
         silent: true
         timeout: 1m
       - task: release-members
-      - cmd: tier=release; step=end; . ./gate/budget.sh
+      - cmd: tier=release; step=end; . ./tiers/budget.sh
         silent: true
         timeout: 2m
 
   release-members:
     internal: true
-    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api, gate-vet, gate-build, gate-test, gate-vuln, gate-verify, gate-licenses, gate-api]
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
   ci-checks:

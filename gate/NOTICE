@@ -1,0 +1,9 @@
+testkit/gate
+Copyright (c) the testkit authors, under the licence in LICENSE.
+
+It requires one module, a module of birdtable's, and in its tests alone:
+
+- github.com/birdtable/go-testkit v0.14.0, under the licence in this repository's LICENSE, whose Main
+  runs gate's tests offline. A build of gate takes none of it: gate imports the standard library only.
+
+Its budget step runs hatch, which the repository that calls it pins in its own tools/hatch.mod.

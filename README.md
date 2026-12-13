@@ -182,10 +182,12 @@ then fails with an error that names the address, and an `httptest` server still 
 | [`cmd/census`](https://pkg.go.dev/github.com/birdtable/go-testkit/cmd/census) | Experimental. Prints the census for the go on your `PATH`. |
 | [`contain`](contain) | A module of its own. Reruns the test binary in a containment, so a test that sends signals or mounts reaches nothing outside it. |
 | [`taskfile`](taskfile) | A module of its own. Checks that a Taskfile.yml calls Go and keeps no logic in shell. |
+| [`gate`](gate) | A module of its own. The steps a Taskfile.yml calls in place of shell: a tier's time budget, the promise index against the last tag, the code's size and the guard in front of a secrets scan. |
 
-`contain` and `taskfile` are separate modules, so a test binary that only isolates links none of what
-they need. `contain` uses [libcap](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap)
+`contain`, `taskfile` and `gate` are separate modules, so a test binary that only isolates links none
+of what they need. `contain` uses [libcap](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap)
 on Linux; `taskfile` uses [yaml](https://pkg.go.dev/go.yaml.in/yaml/v3) and [`mvdan.cc/sh`](https://pkg.go.dev/mvdan.cc/sh/v3).
+`gate` imports the standard library only.
 
 A few names say less than they do:
 
