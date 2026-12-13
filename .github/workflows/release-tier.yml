@@ -23,7 +23,7 @@ permissions:
   actions: read
 jobs:
   proof:
-    uses: birdtable/ci/.github/workflows/go-release-proof.yml@b0a3eac1f2484b760ac8364fcdf3f4c7068824db # main
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@e4c23e22d7999b6abb0f7abe73446f3263454941 # main
     with:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
@@ -36,3 +36,4 @@ jobs:
       # internal/contract's tests read each module's last tag with git describe.
       extra-checks-history: 'true'
       extra-checks: '[{"task":"ci-release", "systems":["ubuntu-latest", "windows-latest", "macos-latest", "ubuntu-24.04-arm", "windows-11-arm"], "timeout":60}]'
+      proof-sources: 'batch,push,nightly,merge_group,label'
