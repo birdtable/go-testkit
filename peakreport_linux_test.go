@@ -17,7 +17,7 @@ func TestRerunPeaksReadsAChildThatEndsBeforeItsMainReturnsAsMinusOneOnLinux(t *t
 	t.Parallel()
 	code, out, peaks, err := RerunPeaks(bounded(t), testCap, exitWord)
 	if code != exitCode {
-		t.Fatalf("the child that exits before its Main returns: code %d; want %d:\n%s", code, exitCode, out)
+		t.Fatalf("the child that panics before its Main returns: code %d; want %d:\n%s", code, exitCode, out)
 	}
 	if peaks.RSS != -1 || !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("RerunPeaks read a peak resident set size of %d bytes, %v, for a child that gave no report; want -1 and errors.ErrUnsupported", peaks.RSS, err)

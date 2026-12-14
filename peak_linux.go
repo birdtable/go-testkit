@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
+	"syscall" //nolint:depguard // os gives neither O_NOFOLLOW nor RUSAGE_CHILDREN, the report's open and its descendants' peak
 )
 
 // On Linux the wait's rusage is not the child's own: exec folds the high-water mark of the memory it
@@ -54,7 +54,7 @@ func askPeak(via []string) (entry string, read func() (int64, error), done func(
 	if err != nil {
 		return "", nil, func() {}, fmt.Errorf("%w: no file for the child's peak resident set size could be made: %w", errors.ErrUnsupported, err)
 	}
-	done = func() { os.RemoveAll(dir) } //nolint:errcheck // a folder of a few bytes in the temporary folder
+	done = func() { os.RemoveAll(dir) } //nolint:errcheck,gosec // G104: a folder of a few bytes in the temporary folder
 	file := filepath.Join(dir, "peak")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		done()
@@ -97,12 +97,12 @@ func reportPeak(start, args []string) func() {
 		if syscall.Getrusage(syscall.RUSAGE_CHILDREN, &children) == nil {
 			own = max(own, int64(children.Maxrss)<<10) //nolint:unconvert // Maxrss is an int32 on 32-bit Linux
 		}
-		f, err := os.OpenFile(file, os.O_WRONLY|syscall.O_NOFOLLOW, 0)
+		f, err := os.OpenFile(file, os.O_WRONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // G304: the file the parent named, to write only, never made
 		if err != nil {
 			return
 		}
-		defer f.Close()                                  //nolint:errcheck // the write's error is the one read
-		_, _ = f.WriteString(strconv.FormatInt(own, 10)) // a failed write leaves no figure, which the parent reads as none
+		defer f.Close()                           //nolint:errcheck // the parent reads the figure or none
+		f.WriteString(strconv.FormatInt(own, 10)) //nolint:errcheck,gosec // G104: a failed write leaves no figure, which the parent reads as none
 	}
 }
 
@@ -110,7 +110,7 @@ func reportPeak(start, args []string) func() {
 func ownHWM() (int64, error) {
 	status, err := os.Open("/proc/self/status")
 	if err != nil {
-		return -1, err
+		return -1, fmt.Errorf("reading this process's peak: %w", err)
 	}
 	defer status.Close() //nolint:errcheck // read only
 	lines := bufio.NewScanner(status)
@@ -121,7 +121,7 @@ func ownHWM() (int64, error) {
 		}
 		n, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(kib), "kB")), 10, 64)
 		if err != nil {
-			return -1, err
+			return -1, fmt.Errorf("reading this process's peak from its VmHWM line: %w", err)
 		}
 		return n << 10, nil
 	}
