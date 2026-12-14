@@ -415,7 +415,14 @@ import (
 // systems the test is measured on: binary.go 42 (WriteProgram, writeProgram, their doc and the import
 // of io/fs) and modes.go 4 (NoModes' doc of the list it ends with). 11203 is 8.2% over v0.13.1's
 // 10354.
-const Ceiling = 11203
+//
+// Raised by 165 to 11368, by measure, for RerunPeaks' figure on Linux as the
+// child's own peak, not its parent's that exec carries into the wait's rusage: peak_linux.go 129 (the
+// file a child reports into, its read, and the child's report of its VmHWM and its waited children's
+// peak from Main), peak_notlinux.go 11 (none of that off Linux), rerun.go 23 (the ask before the start,
+// the report's read after the reap, and RerunPeak's, RerunPeaks' and RerunViaPeaks' docs of it) and
+// testkit.go 2 (Main's report once its tests have run). 11368 is 1.5% over v0.14.0's 11203.
+const Ceiling = 11368
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
