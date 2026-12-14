@@ -12,3 +12,6 @@ func refusalWrap(string) []string { return nil }
 func refusalWords(string) []string {
 	return []string{"Windows gives an unprivileged process no way to refuse outbound connections and keep loopback"}
 }
+
+// idsReport is modeIDs's run, which only Linux's test of the guard's ids starts: nothing here.
+func idsReport() int { return 0 }

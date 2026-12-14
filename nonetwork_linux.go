@@ -27,6 +27,10 @@ const (
 	guardRun  = "run"  // the tests, in a nested user namespace with the caller's ids
 )
 
+// capNetAdmin is CAP_NET_ADMIN of linux/capability.h, the one capability the namespace's root is given,
+// to bring loopback up in the network namespace its user namespace owns.
+const capNetAdmin = 12
+
 // guardReady is the one line the namespace's root writes to its parent once loopback is up and the tests
 // are started; any other line is why the guard could not be set.
 const guardReady = "guarded"
@@ -101,13 +105,17 @@ func guardFirst(start []string) (code int, done bool, why string, err error) {
 	cmd.Env = append(withGoResolver(withoutGuardVar(start)), fmt.Sprintf("%s=%s:%d:%d:%s", guardVar, guardInit, uid, gid, outer))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr //nolint:forbidigo // the run's own streams, handed on as they are
 	cmd.ExtraFiles = []*os.File{w}
-	// The caller's ids are root of the new user namespace, which owns the network namespace, so the root
-	// may bring loopback up there; the tests then run as the caller's ids again, a namespace further in.
+	// The caller's ids are mapped as themselves, as unshare --map-current-user has them, and never as
+	// root: a check of trust reads a map with id 0 on either side as root's. CAP_NET_ADMIN is ambient,
+	// which an execve as a uid other than 0 keeps, so the root may bring loopback up in the network
+	// namespace its user namespace owns, and holds nothing else there; the tests then run, a user
+	// namespace further in, with the same ids and no capability.
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 guardCloneflags,
-		UidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: uid, Size: 1}},
-		GidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: gid, Size: 1}},
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}},
 		GidMappingsEnableSetgroups: false,
+		AmbientCaps:                []uintptr{capNetAdmin},
 		Pdeathsig:                  syscall.SIGKILL,
 	}
 	code, why, err = runGuarded(cmd, r, w, uid)
@@ -116,18 +124,18 @@ func guardFirst(start []string) (code int, done bool, why string, err error) {
 
 // guardRoot is the root of the new namespaces: it brings loopback up, starts the tests in a nested user
 // namespace with the caller's ids, tells its parent, and is their exit code. ok is false where this
-// process is no root the first run made, which then starts as a first run itself.
+// process is no root the first run made, which then starts as a first run itself: one whose ids are not
+// the caller's, or that does not hold CAP_NET_ADMIN, which the first run gives its root alone.
 func guardRoot(arg string) (code int, ok bool) {
-	ids := strings.SplitN(arg, ":", 3)
-	if len(ids) != 3 || os.Getuid() != 0 {
+	uid, gid := os.Getuid(), os.Getgid() //nolint:forbidigo // arch.ports.24: Linux's guard, which maps the caller's ids, reads its own to know it is the namespace's root
+	if !rootIDs(arg, uid, gid, holdsNetAdmin()) {
 		return 0, false
 	}
-	uid, uerr := strconv.Atoi(ids[0])
-	gid, gerr := strconv.Atoi(ids[1])
+	ids := strings.SplitN(arg, ":", 3)
 	// fd 3 is checked before it is wrapped: an *os.File of a descriptor this process does not own
 	// would close it when collected.
 	var st syscall.Stat_t
-	if uerr != nil || gerr != nil || syscall.Fstat(3, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFIFO {
+	if syscall.Fstat(3, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFIFO {
 		return 0, false
 	}
 	// It came as an extra file, so with no close-on-exec: set, so the tests do not hold the pipe open.
@@ -154,8 +162,8 @@ func guardRoot(arg string) (code int, ok bool) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr //nolint:forbidigo // as in guardFirst
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 syscall.CLONE_NEWUSER,
-		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: 0, Size: 1}},
-		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: 0, Size: 1}},
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}},
 		GidMappingsEnableSetgroups: false,
 		Pdeathsig:                  syscall.SIGKILL,
 	}
@@ -168,6 +176,33 @@ func guardRoot(arg string) (code int, ok bool) {
 		_, _ = fmt.Fprintln(os.Stderr, "testkit:", err) //nolint:forbidigo // the tests ran; the parent has the code, and the run's log the reason
 	}
 	return code, true
+}
+
+// rootIDs is whether a process whose ids are uid and gid, holding CAP_NET_ADMIN or not, is the root that
+// arg, "<uid>:<gid>:<network namespace>", names: the caller's ids, mapped as themselves, with the one
+// capability the first run gives its root. A process that is not is a first run.
+func rootIDs(arg string, uid, gid int, netAdmin bool) bool {
+	ids := strings.SplitN(arg, ":", 3)
+	if len(ids) != 3 || !netAdmin {
+		return false
+	}
+	u, uerr := strconv.Atoi(ids[0])
+	g, gerr := strconv.Atoi(ids[1])
+	return uerr == nil && gerr == nil && u == uid && g == gid
+}
+
+// holdsNetAdmin is whether this process's effective set holds CAP_NET_ADMIN, read with capget; a set it
+// cannot read holds nothing.
+func holdsNetAdmin() bool {
+	hdr := struct {
+		version uint32
+		pid     int32
+	}{version: 0x20080522} // _LINUX_CAPABILITY_VERSION_3: two words of each set
+	var data [2]struct{ effective, permitted, inheritable uint32 }
+	if _, _, e := syscall.RawSyscall(syscall.SYS_CAPGET, uintptr(unsafe.Pointer(&hdr)), uintptr(unsafe.Pointer(&data[0])), 0); e != 0 { //nolint:gosec // G103: capget reads and writes the header and the sets by their address
+		return false
+	}
+	return data[capNetAdmin/32].effective&(1<<(capNetAdmin%32)) != 0
 }
 
 // containedVar is the contain module's marker of a run inside its containment (contain's containVar),
