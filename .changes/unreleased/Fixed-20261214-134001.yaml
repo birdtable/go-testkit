@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'testkit: on Linux, `NoNetwork` maps the caller''s uid and gid as themselves in both of its user namespaces, as `unshare --map-current-user` does, and no longer maps the account as uid 0 in the first, so the tests read `<uid> <uid> 1` in /proc/self/uid_map, and gid alike. At v0.14.0 they read `<uid> 0 1`, and a check that refuses a map with uid 0 on either side, as go-files'' trust does, refused every folder the tests made. The namespace''s root now holds CAP_NET_ADMIN alone, as an ambient capability, to bring loopback up, and the tests still hold no capability. A run as uid 0 is unchanged.'
-time: 2026-12-14T13:40:01.000000Z
