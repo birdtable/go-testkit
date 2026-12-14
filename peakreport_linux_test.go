@@ -10,6 +10,9 @@ import (
 	"testing"
 )
 
+// exitCode is the code the testing package exits with after a test's panic, as exitWord's child does.
+const exitCode = 2
+
 // On Linux a child of RerunPeaks that ends before its Main returns gives no report of its peak, and
 // its resident set size reads -1, with errors.ErrUnsupported when the run has no error of its own:
 // never the wait's rusage, which is not the child's own there, and never 0.
