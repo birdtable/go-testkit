@@ -422,7 +422,12 @@ import (
 // peak from Main), peak_notlinux.go 11 (none of that off Linux), rerun.go 23 (the ask before the start,
 // the report's read after the reap, and RerunPeak's, RerunPeaks' and RerunViaPeaks' docs of it) and
 // testkit.go 2 (Main's report once its tests have run). 11368 is 1.5% over v0.14.0's 11203.
-const Ceiling = 11368
+//
+// Raised by 38 to 11406, by measure, for NoNetwork's maps of the caller's ids as themselves on Linux:
+// nonetwork_linux.go 35 (CAP_NET_ADMIN as the root's ambient capability, rootIDs, which knows the root
+// by the caller's ids and that capability, and holdsNetAdmin, its capget read) and nonetwork.go 3
+// (NoNetwork's doc of the maps). 11406 is 0.3% over v0.14.1's 11368.
+const Ceiling = 11406
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
