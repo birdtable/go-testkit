@@ -35,3 +35,6 @@ func guardedHolds(t *testing.T, on map[string]string) {
 		t.Errorf("under the guard a lookup of example.com gave %q, want its failure: the resolver carried the name out", v)
 	}
 }
+
+// idsReport is modeIDs's run, which only Linux's test of the guard's ids starts: nothing here.
+func idsReport() int { return 0 }

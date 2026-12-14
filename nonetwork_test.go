@@ -48,6 +48,7 @@ const (
 	modeAccepted = "unguarded" // NoNetwork(hostOS()) where the guard cannot be set
 	modeLeak     = "leak"      // NoNetwork, whose run says it ran, and NoLeaks after Main in every process of it
 	modeSignal   = "signal"    // modeLeak, whose run waits for a SIGTERM and ends 7 once it has one
+	modeIDs      = "ids"       // NoNetwork, whose run reports the ids it runs as and what a check of trust reads of them
 )
 
 // guardChild is this binary as guardWord makes it: Main with the mode's options, whose run reports, and
@@ -56,7 +57,7 @@ const (
 func guardChild(mode, addr, refusal string) int {
 	var opts []Option
 	switch mode {
-	case modeOn, modeInner, modeLeak, modeSignal:
+	case modeOn, modeInner, modeLeak, modeSignal, modeIDs:
 		if refusal != plain {
 			forceRefusal(refusal) // a seam the guard must hold through, as a host gives it
 		}
@@ -74,6 +75,8 @@ func guardChild(mode, addr, refusal string) int {
 		run = func() int { fmt.Println("ran"); return 0 } //nolint:forbidigo // the child's report, read by the test that started it
 	case modeSignal:
 		run = awaitTerm
+	case modeIDs:
+		run = idsReport
 	}
 	code, err := Main(runner(run), opts...)
 	if err != nil {

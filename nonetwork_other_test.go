@@ -12,3 +12,6 @@ func refusalWrap(string) []string { return nil }
 func refusalWords(string) []string {
 	return []string{"testkit sets no network guard on " + hostOS()}
 }
+
+// idsReport is modeIDs's run, which only Linux's test of the guard's ids starts: nothing here.
+func idsReport() int { return 0 }
