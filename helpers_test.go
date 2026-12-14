@@ -75,6 +75,8 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 			held[i] = 1
 		}
 		runtime.KeepAlive(held)
+	case raiseWord:
+		raiseThenTouch(t, limit)
 	case "flood":
 		t.Log(strings.Repeat("x", 64<<10))
 		fallthrough

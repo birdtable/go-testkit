@@ -356,10 +356,12 @@ func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	if err != nil {
 		return 1, fmt.Errorf("the tests could not be given an environment of their own, so none ran: %w", err)
 	}
+	report := reportPeak(start) // from the environment the process started in: isolate's keeps no peakVar
 	tally := &refusals{}
 	outer := runRefused.Swap(tally)
 	code := m.Run()
 	runRefused.Store(outer)
+	report()
 	var errs []error
 	if err := restore(); err != nil {
 		errs = append(errs, fmt.Errorf("the tests ran, and their environment was not put back: %w", err))
