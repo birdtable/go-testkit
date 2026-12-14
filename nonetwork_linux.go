@@ -127,15 +127,11 @@ func guardFirst(start []string) (code int, done bool, why string, err error) {
 // process is no root the first run made, which then starts as a first run itself: one whose ids are not
 // the caller's, or that does not hold CAP_NET_ADMIN, which the first run gives its root alone.
 func guardRoot(arg string) (code int, ok bool) {
+	uid, gid := os.Getuid(), os.Getgid() //nolint:forbidigo // arch.ports.24: Linux's guard, which maps the caller's ids, reads its own to know it is the namespace's root
+	if !rootIDs(arg, uid, gid, holdsNetAdmin()) {
+		return 0, false
+	}
 	ids := strings.SplitN(arg, ":", 3)
-	if len(ids) != 3 {
-		return 0, false
-	}
-	uid, uerr := strconv.Atoi(ids[0])
-	gid, gerr := strconv.Atoi(ids[1])
-	if uerr != nil || gerr != nil || os.Getuid() != uid || os.Getgid() != gid || !holdsNetAdmin() { //nolint:forbidigo // arch.ports.24: Linux's guard, which maps the caller's ids, reads its own to know it is the namespace's root
-		return 0, false
-	}
 	// fd 3 is checked before it is wrapped: an *os.File of a descriptor this process does not own
 	// would close it when collected.
 	var st syscall.Stat_t
@@ -180,6 +176,19 @@ func guardRoot(arg string) (code int, ok bool) {
 		_, _ = fmt.Fprintln(os.Stderr, "testkit:", err) //nolint:forbidigo // the tests ran; the parent has the code, and the run's log the reason
 	}
 	return code, true
+}
+
+// rootIDs is whether a process whose ids are uid and gid, holding CAP_NET_ADMIN or not, is the root that
+// arg, "<uid>:<gid>:<network namespace>", names: the caller's ids, mapped as themselves, with the one
+// capability the first run gives its root. A process that is not is a first run.
+func rootIDs(arg string, uid, gid int, netAdmin bool) bool {
+	ids := strings.SplitN(arg, ":", 3)
+	if len(ids) != 3 || !netAdmin {
+		return false
+	}
+	u, uerr := strconv.Atoi(ids[0])
+	g, gerr := strconv.Atoi(ids[1])
+	return uerr == nil && gerr == nil && u == uid && g == gid
 }
 
 // holdsNetAdmin is whether this process's effective set holds CAP_NET_ADMIN, read with capget; a set it
