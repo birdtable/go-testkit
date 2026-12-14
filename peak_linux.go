@@ -24,8 +24,8 @@ import (
 const peakVar = "TESTKIT_PEAK"
 
 // peakFile is the file start's peakVar names, where this process is a child of Rerun: start holds
-// helperVar and this process was asked to run HelperTest alone, as Helper reads it.
-func peakFile(start []string) (string, bool) {
+// helperVar and args, the process's own, ask it to run HelperTest alone, as Helper reads them.
+func peakFile(start, args []string) (string, bool) {
 	var file string
 	child, named := false, false
 	for _, kv := range start {
@@ -37,7 +37,7 @@ func peakFile(start []string) (string, bool) {
 			file, named = v, v != ""
 		}
 	}
-	if run, ok := testRun(os.Args[1:]); !ok || run != helperRun {
+	if run, ok := testRun(args); !ok || run != helperRun {
 		return "", false
 	}
 	return file, child && named
@@ -77,14 +77,14 @@ func readReport(file string) (int64, error) {
 	return n, nil
 }
 
-// reportPeak is what Main does once its tests have run, in a child of RerunPeaks: it writes the
-// process's own peak resident set size, in bytes, into the file start names, and in any other
-// process it does nothing. The peak is the larger of the process's VmHWM and the largest of the
-// descendants it waited for, as their figure carries the peak of the memory they were started from,
-// which is this process's own. The file is opened to write only, never made, and a write that fails
-// leaves it empty, which the parent reads as no report.
-func reportPeak(start []string) func() {
-	file, ok := peakFile(start)
+// reportPeak is what Main does once its tests have run, in a child of RerunPeaks, as peakFile reads
+// start and args: it writes the process's own peak resident set size, in bytes, into the file start
+// names, and in any other process it does nothing. The peak is the larger of the process's VmHWM and
+// the largest of the descendants it waited for, as their figure carries the peak of the memory they
+// were started from, which is this process's own. The file is opened to write only, never made, and
+// a write that fails leaves it empty, which the parent reads as no report.
+func reportPeak(start, args []string) func() {
+	file, ok := peakFile(start, args)
 	if !ok {
 		return func() {}
 	}

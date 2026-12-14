@@ -12,6 +12,12 @@ import (
 // MiB and prints the grandchild's peak resident set size after grandchildPeak.
 const raiseWord = "raise then touch"
 
+// exitWord is the helper's case that exits with exitCode inside its test, before its Main returns.
+const exitWord = "exit before its Main returns"
+
+// exitCode is the code exitWord's child exits with.
+const exitCode = 3
+
 // grandchildPeak comes before the figure raiseThenTouch prints.
 const grandchildPeak = "the grandchild's peak resident set size: "
 
