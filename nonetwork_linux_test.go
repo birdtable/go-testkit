@@ -411,26 +411,30 @@ func TestOnLinuxTheGuardedTestsAreMappedAsThemselvesAndHoldNoCapability(t *testi
 // Planted failure: a guardRoot that takes any process whose environment names the root's part for the
 // root, as one that no longer reads uid 0 would, ends a run that a stray variable reached, or starts the
 // tests from a process that cannot bring loopback up. Only ids that are the caller's, with CAP_NET_ADMIN
-// held, make the root; neither check touches fd 3. Risk: none; a run as uid 0 holds CAP_NET_ADMIN, so
-// only the ids are checked there.
+// held, make the root. rootIDs is that decision alone, read before guardRoot touches fd 3, so the
+// refusal of each row is the ids' or the capability's and never the pipe's. Risk: none.
 func TestOnlyTheCallersIDsHoldingNetAdminAreTheGuardsRoot(t *testing.T) {
 	t.Parallel()
-	uid, gid := os.Getuid(), os.Getgid() //nolint:forbidigo // arch.ports.24: as in trustsHere
-	for _, arg := range []string{
-		fmt.Sprintf("%d:%d:net:[1]", uid+1, gid), fmt.Sprintf("%d:%d:net:[1]", uid, gid+1),
-		fmt.Sprintf("x:%d:net:[1]", gid), fmt.Sprintf("%d:%d", uid, gid),
+	const uid, gid = 1001, 1002
+	for _, c := range []struct {
+		arg      string
+		netAdmin bool
+		want     bool
+	}{
+		{"1001:1002:net:[1]", true, true},
+		{"1001:1002:net:[1]", false, false},
+		{"1002:1002:net:[1]", true, false},
+		{"1001:1001:net:[1]", true, false},
+		{"0:1002:net:[1]", true, false},
+		{"1001:0:net:[1]", true, false},
+		{"x:1002:net:[1]", true, false},
+		{"1001:1002", true, false},
 	} {
-		if _, ok := guardRoot(arg); ok {
-			t.Errorf("guardRoot(%q) took this process, whose ids are %d and %d, for the guard's root", arg, uid, gid)
+		if got := rootIDs(c.arg, uid, gid, c.netAdmin); got != c.want {
+			t.Errorf("rootIDs(%q, %d, %d, CAP_NET_ADMIN %v) = %v, want %v", c.arg, uid, gid, c.netAdmin, got, c.want)
 		}
 	}
-	if uid == 0 {
-		return
-	}
-	if holdsNetAdmin() {
-		t.Fatalf("this test, as uid %d outside any guard, reads CAP_NET_ADMIN as held", uid)
-	}
-	if _, ok := guardRoot(fmt.Sprintf("%d:%d:net:[1]", uid, gid)); ok {
-		t.Errorf("guardRoot took this process, which holds no CAP_NET_ADMIN, for the guard's root")
+	if os.Getuid() != 0 && holdsNetAdmin() { //nolint:forbidigo // arch.ports.24: as in trustsHere
+		t.Errorf("this test, outside any guard and not uid 0, reads CAP_NET_ADMIN as held")
 	}
 }
