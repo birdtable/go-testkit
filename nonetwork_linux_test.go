@@ -395,10 +395,13 @@ func TestOnLinuxTheGuardedTestsAreMappedAsThemselvesAndHoldNoCapability(t *testi
 	if on["trust"] != "ok" {
 		t.Errorf("a check of trust as go-files makes it refused a folder made inside the guard: %s", on["trust"])
 	}
+	// The root holds CAP_NET_ADMIN in each of its sets, inheritable too: an ambient capability must be
+	// permitted and inheritable both. A new user namespace empties the inheritable and ambient sets of
+	// the tests' namespace, so they hold none.
 	netAdmin := uint64(1) << capNetAdmin
 	for _, k := range []string{"CapInh", "CapPrm", "CapEff", "CapAmb", "root CapInh", "root CapPrm", "root CapEff", "root CapAmb"} {
 		want := uint64(0)
-		if strings.HasPrefix(k, "root ") && k != "root CapInh" {
+		if strings.HasPrefix(k, "root ") {
 			want = netAdmin
 		}
 		var got uint64
