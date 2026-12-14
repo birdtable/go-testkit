@@ -279,3 +279,158 @@ func TestOnLinuxASignalDuringAGuardedRunReachesTheTests(t *testing.T) {
 		t.Fatalf("a guarded run sent a SIGTERM (%v) ended %d and said %q, want 7 and the tests naming the signal\n%s", sent, code, lines, stderr.String())
 	}
 }
+
+// idsReport is modeIDs's run: the ids the tests run as, the maps of their user namespace and of their
+// parent's, the namespace's root, the capability sets of each, and what a check of trust that reads
+// /proc/self/uid_map as go-files' trust package does makes of a folder the tests make.
+func idsReport() int {
+	root := strconv.Itoa(os.Getppid())
+	fmt.Println("ran")               //nolint:forbidigo // the child's report, read by the test that started it
+	fmt.Println("uid:", os.Getuid()) //nolint:forbidigo // as above
+	fmt.Println("gid:", os.Getgid()) //nolint:forbidigo // as above
+	for _, f := range []string{"uid_map", "gid_map"} {
+		fmt.Printf("%s: %s\n", f, mapLine("/proc/self/"+f))          //nolint:forbidigo // as above
+		fmt.Printf("root %s: %s\n", f, mapLine("/proc/"+root+"/"+f)) //nolint:forbidigo // as above
+	}
+	for who, path := range map[string]string{"": "/proc/self/status", "root ": "/proc/" + root + "/status"} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Printf("%sstatus: %v\n", who, err) //nolint:forbidigo // as above
+			continue
+		}
+		for line := range strings.Lines(string(b)) {
+			if k, v, ok := strings.Cut(line, ":"); ok && strings.HasPrefix(k, "Cap") {
+				fmt.Printf("%s%s: %s\n", who, k, strings.TrimSpace(v)) //nolint:forbidigo // as above
+			}
+		}
+	}
+	netns, _ := os.Readlink(netLink)    // empty where it cannot be read, which the test refuses
+	fmt.Println("netns:", netns)        //nolint:forbidigo // as above
+	fmt.Println("trust:", trustsHere()) //nolint:forbidigo // as above
+	return 0
+}
+
+// mapLine is the id map at path as one line of its fields, or why it could not be read.
+func mapLine(path string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	return strings.Join(strings.Fields(string(b)), " ")
+}
+
+// trustsHere is "ok" where a check of trust as go-files' trust package makes it (its noRoot, trust.go
+// at go-files 261979c, lines 726-735) would trust a folder this process makes, and otherwise why not:
+// every line of /proc/self/uid_map is three numbers, none maps id 0 inside or outside, none covers the
+// kernel's overflow id, and the folder is this account's.
+func trustsHere() string {
+	b, err := os.ReadFile("/proc/sys/kernel/overflowuid")
+	if err != nil {
+		return err.Error()
+	}
+	var o uint32
+	if _, err := fmt.Sscan(string(b), &o); err != nil {
+		return "the overflow id: " + err.Error()
+	}
+	m, err := os.ReadFile("/proc/self/uid_map")
+	if err != nil {
+		return err.Error()
+	}
+	for l := range strings.Lines(strings.TrimSpace(string(m))) {
+		var in, out, n uint32
+		if _, err := fmt.Sscanf(l, "%d %d %d", &in, &out, &n); err != nil || in == 0 || out == 0 || in <= o && o-in < n {
+			return fmt.Sprintf("/proc/self/uid_map line %q maps root, host root or the overflow account", strings.TrimSpace(l))
+		}
+	}
+	dir, err := os.MkdirTemp("", "testkit-trust-")
+	if err != nil {
+		return err.Error()
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // a folder the report made, in the run's own temp folder
+	var st syscall.Stat_t
+	if err := syscall.Stat(dir, &st); err != nil {
+		return err.Error()
+	}
+	if me := os.Getuid(); int(st.Uid) != me { //nolint:forbidigo // arch.ports.24: Linux's test of the guard's map reads the ids it maps
+		return fmt.Sprintf("the folder made is owned by uid %d, not this account's %d", st.Uid, me)
+	}
+	return "ok"
+}
+
+// Planted failure: a guard that maps the caller as root in either of its user namespaces, as {0, uid}
+// for the root's or {uid, 0} for the tests' (go-testkit v0.14.0 and before), gives the tests a uid_map
+// with id 0 on one side, which a check of trust such as go-files' reads as root's, so a data folder made
+// inside NoNetwork is refused; a root given more than CAP_NET_ADMIN, or tests given any capability, as
+// an ambient set carried past their namespace's start would, shows in the sets. Risk: a kernel that
+// will not raise an ambient capability in a new user namespace refuses the guard, as it refuses contain.
+func TestOnLinuxTheGuardedTestsAreMappedAsThemselvesAndHoldNoCapability(t *testing.T) {
+	t.Parallel()
+	code, on, stderr := runGuard(t, nil, modeIDs, guardedAddr(t), plain)
+	if _, ran := on["ran"]; code != 0 || !ran {
+		t.Fatalf("the guarded run ended %d, ran %v, Main's error %q\n%v\n%s", code, ran, on["main error"], on, stderr)
+	}
+	outer, err := os.Readlink(netLink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if on["netns"] == "" || on["netns"] == outer {
+		t.Fatalf("the guarded run's network namespace is %q, want one other than this test's %q", on["netns"], outer)
+	}
+	uid, gid := os.Getuid(), os.Getgid() //nolint:forbidigo // arch.ports.24: as in trustsHere
+	if on["uid"] != strconv.Itoa(uid) || on["gid"] != strconv.Itoa(gid) {
+		t.Errorf("the guarded tests run as uid %s, gid %s; want the caller's, %d and %d", on["uid"], on["gid"], uid, gid)
+	}
+	for k, id := range map[string]int{"uid_map": uid, "gid_map": gid, "root uid_map": uid, "root gid_map": gid} {
+		if want := fmt.Sprintf("%d %d 1", id, id); on[k] != want {
+			t.Errorf("the guarded tests read %s %q, want %q: the caller mapped as itself", k, on[k], want)
+		}
+	}
+	if uid == 0 {
+		// Host root is root inside too, which a check of trust rightly reads as root's.
+		if on["trust"] == "ok" {
+			t.Errorf("as uid 0 a check of trust inside the guard passed; want it to read root's map and refuse")
+		}
+		return
+	}
+	if on["trust"] != "ok" {
+		t.Errorf("a check of trust as go-files makes it refused a folder made inside the guard: %s", on["trust"])
+	}
+	netAdmin := uint64(1) << capNetAdmin
+	for _, k := range []string{"CapInh", "CapPrm", "CapEff", "CapAmb", "root CapInh", "root CapPrm", "root CapEff", "root CapAmb"} {
+		want := uint64(0)
+		if strings.HasPrefix(k, "root ") && k != "root CapInh" {
+			want = netAdmin
+		}
+		var got uint64
+		if _, err := fmt.Sscanf(on[k], "%x", &got); err != nil || got != want {
+			t.Errorf("under the guard %s is %q, want %#x", k, on[k], want)
+		}
+	}
+}
+
+// Planted failure: a guardRoot that takes any process whose environment names the root's part for the
+// root, as one that no longer reads uid 0 would, ends a run that a stray variable reached, or starts the
+// tests from a process that cannot bring loopback up. Only ids that are the caller's, with CAP_NET_ADMIN
+// held, make the root; neither check touches fd 3. Risk: none; a run as uid 0 holds CAP_NET_ADMIN, so
+// only the ids are checked there.
+func TestOnlyTheCallersIDsHoldingNetAdminAreTheGuardsRoot(t *testing.T) {
+	t.Parallel()
+	uid, gid := os.Getuid(), os.Getgid() //nolint:forbidigo // arch.ports.24: as in trustsHere
+	for _, arg := range []string{
+		fmt.Sprintf("%d:%d:net:[1]", uid+1, gid), fmt.Sprintf("%d:%d:net:[1]", uid, gid+1),
+		fmt.Sprintf("x:%d:net:[1]", gid), fmt.Sprintf("%d:%d", uid, gid),
+	} {
+		if _, ok := guardRoot(arg); ok {
+			t.Errorf("guardRoot(%q) took this process, whose ids are %d and %d, for the guard's root", arg, uid, gid)
+		}
+	}
+	if uid == 0 {
+		return
+	}
+	if holdsNetAdmin() {
+		t.Fatalf("this test, as uid %d outside any guard, reads CAP_NET_ADMIN as held", uid)
+	}
+	if _, ok := guardRoot(fmt.Sprintf("%d:%d:net:[1]", uid, gid)); ok {
+		t.Errorf("guardRoot took this process, which holds no CAP_NET_ADMIN, for the guard's root")
+	}
+}
