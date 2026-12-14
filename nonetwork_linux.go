@@ -112,10 +112,9 @@ func guardFirst(start []string) (code int, done bool, why string, err error) {
 	// namespace further in, with the same ids and no capability.
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 guardCloneflags,
-		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}},
-		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}},
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: uid, Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: 0, HostID: gid, Size: 1}},
 		GidMappingsEnableSetgroups: false,
-		AmbientCaps:                []uintptr{capNetAdmin},
 		Pdeathsig:                  syscall.SIGKILL,
 	}
 	code, why, err = runGuarded(cmd, r, w, uid)
@@ -133,7 +132,7 @@ func guardRoot(arg string) (code int, ok bool) {
 	}
 	uid, uerr := strconv.Atoi(ids[0])
 	gid, gerr := strconv.Atoi(ids[1])
-	if uerr != nil || gerr != nil || os.Getuid() != uid || os.Getgid() != gid || !holdsNetAdmin() { //nolint:forbidigo // arch.ports.24: Linux's guard, which maps the caller's ids, reads its own to know it is the namespace's root
+	if uerr != nil || gerr != nil {
 		return 0, false
 	}
 	// fd 3 is checked before it is wrapped: an *os.File of a descriptor this process does not own
@@ -166,8 +165,8 @@ func guardRoot(arg string) (code int, ok bool) {
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr //nolint:forbidigo // as in guardFirst
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:                 syscall.CLONE_NEWUSER,
-		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: uid, Size: 1}},
-		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: gid, Size: 1}},
+		UidMappings:                []syscall.SysProcIDMap{{ContainerID: uid, HostID: 0, Size: 1}},
+		GidMappings:                []syscall.SysProcIDMap{{ContainerID: gid, HostID: 0, Size: 1}},
 		GidMappingsEnableSetgroups: false,
 		Pdeathsig:                  syscall.SIGKILL,
 	}
