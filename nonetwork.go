@@ -26,8 +26,11 @@ import (
 // socket and service; the sandbox holds every thread of the process and everything it starts. On Linux
 // Main reruns the test binary in a user and network namespace of its own, where only loopback is up: its
 // first child, root of that namespace, brings loopback up, and runs the tests as its own child in a
-// nested user namespace, with the caller's uid and gid. Main returns their exit code. A caller that is not
-// uid 0 holds no capability there. A uid 0 caller's tests hold every capability of that nested user
+// nested user namespace, with the caller's uid and gid. Main returns their exit code. Each namespace maps
+// the caller's uid and gid as themselves, as unshare --map-current-user does, and never as uid 0, so a
+// check of a file's owner or of the uid map, as go-files' trust makes, reads the tests' account as the
+// caller's own. The root holds CAP_NET_ADMIN alone, as an ambient capability, to bring loopback up. A
+// caller that is not uid 0 holds no capability in the tests' namespace. A uid 0 caller's tests hold every capability of that nested user
 // namespace and none over the network namespace, which the root's owns, so the guard holds. Beside the
 // contain module, NoNetwork goes first: Main(m, NoNetwork(), contain.Contain()). As uid 0 the other
 // order is refused, and Main's error says to put NoNetwork first.

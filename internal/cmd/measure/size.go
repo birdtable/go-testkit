@@ -416,14 +416,26 @@ import (
 // of io/fs) and modes.go 4 (NoModes' doc of the list it ends with). 11203 is 8.2% over v0.13.1's
 // 10354.
 //
-// Raised by 859 to 12062, by measure, for the gate module, a module of its own: the steps go-shell,
+// Raised by 165 to 11368, by measure, for RerunPeaks' figure on Linux as the
+// child's own peak, not its parent's that exec carries into the wait's rusage: peak_linux.go 129 (the
+// file a child reports into, its read, and the child's report of its VmHWM and its waited children's
+// peak from Main), peak_notlinux.go 11 (none of that off Linux), rerun.go 23 (the ask before the start,
+// the report's read after the reap, and RerunPeak's, RerunPeaks' and RerunViaPeaks' docs of it) and
+// testkit.go 2 (Main's report once its tests have run). 11368 is 1.5% over v0.14.0's 11203.
+//
+// Raised by 38 to 11406, by measure, for NoNetwork's maps of the caller's ids as themselves on Linux:
+// nonetwork_linux.go 35 (CAP_NET_ADMIN as the root's ambient capability, rootIDs, which knows the root
+// by the caller's ids and that capability, and holdsNetAdmin, its capget read) and nonetwork.go 3
+// (NoNetwork's doc of the maps). 11406 is 0.3% over v0.14.1's 11368.
+//
+// Raised by 859 to 12265, by measure, for the gate module, a module of its own: the steps go-shell,
 // go-run and go-console each kept a copy of, moved here as one, so each library's copy goes when it
 // takes gate. budget.go 383 (the budget step, Hold, the host's two spellings and hatch's arguments),
 // run.go 226 (Run, the kept streams and the child helpers), contract.go 119 (the contract step and
 // lost, in process where go-shell and go-console ran internal/contract/removed), size.go 64 (the
 // size step and lines), secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts
-// none. The root, contain and taskfile have not changed. 12062 is 7.7% over v0.14.0's 11203.
-const Ceiling = 12062
+// none. The root, contain and taskfile have not changed. 12265 is 7.5% over v0.14.2's 11406.
+const Ceiling = 12265
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

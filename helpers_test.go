@@ -75,6 +75,12 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 			held[i] = 1
 		}
 		runtime.KeepAlive(held)
+	case raiseWord:
+		raiseThenTouch(t, limit)
+	case exitWord:
+		// The child ends inside its test, its panic the testing package's exit 2, so its Main never
+		// returns to report its peak.
+		panic("the child panics as it was told")
 	case "flood":
 		t.Log(strings.Repeat("x", 64<<10))
 		fallthrough

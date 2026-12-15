@@ -78,16 +78,18 @@ func Rerun(ctx context.Context, outputCap int, args ...string) (code int, out []
 // RerunPeak runs the child as Rerun does, under the same caller-given deadline and output cap, with the
 // same results, and also returns the child's peak resident set size in bytes: the most of its memory the
 // system held in RAM at once, in the same unit on every system, read when the child ends. It is the
-// kernel's figure, read from the child's own wait, with no wrapper program; its resolution is the
-// kernel's, pages. On Linux and macOS it is the wait's rusage, so it is the largest of the child and the
-// descendants the child waited for: a grandchild the child leaves unwaited is not counted. On Linux it
-// is also at least the parent's own peak at the child's start, as the kernel carries the peak of the
-// memory a program is started from into the new program's figure, and the child is started from
-// memory it shares with its parent; a child that holds less than its parent reads the parent's peak.
-// On Windows it is the child's peak working set (PeakWorkingSetSize), read before the handle
-// go-testkit holds on it closes, and the child's alone. peakRSS is -1 where it was not read: a child that was not started, or
-// a system that gives no figure for it, whose error, when the run's is none, is errors.ErrUnsupported,
-// with the reason.
+// kernel's figure, with no wrapper program; its resolution is the kernel's, pages. On Linux, macOS and
+// the BSDs it is the largest of the child and the descendants the child waited for: a grandchild the
+// child leaves unwaited is not counted. On macOS and the BSDs it is the rusage of the child's own wait. On Linux it
+// is the child's own report, which its Main writes once its tests have run: the larger of its VmHWM
+// and the rusage of the children it waited for. The wait's rusage is not the child's own there, as the
+// kernel carries the peak of the memory a program is started from into the new program's figure, and
+// the child is started from memory it shares with its parent. So on Linux a child that gives no report,
+// one ended by its deadline, its cap or a kill before its Main returned, or one whose TestMain does not
+// call Main, has no figure. On Windows it is the child's peak working set (PeakWorkingSetSize), read
+// before the handle go-testkit holds on it closes, and the child's alone. peakRSS is -1 where it was
+// not read: a child that was not started, a child on Linux that gave no report, or a system that gives
+// no figure for it, whose error, when the run's is none, is errors.ErrUnsupported, with the reason.
 func RerunPeak(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peakRSS int64, err error) {
 	code, out, peaks, err := RerunPeaks(ctx, outputCap, args...)
 	return code, out, peaks.RSS, err
@@ -110,7 +112,8 @@ type Peaks struct {
 // same results, and also returns its Peaks: its peak resident set size, as RerunPeak reads it, and on
 // macOS its peak physical footprint. A process the child does not wait for is counted in neither: the
 // resident set size on Linux and macOS counts the descendants the child waited for, and the footprint
-// is the child's alone. A child ended by its deadline or cap is read too. Both figures are -1 for a
+// is the child's alone. A child ended by its deadline or cap is read too, except its resident set
+// size on Linux, which is the child's own report (RerunPeak says why). Both figures are -1 for a
 // child that was not started.
 func RerunPeaks(ctx context.Context, outputCap int, args ...string) (code int, out []byte, peaks Peaks, err error) {
 	peaks = Peaks{RSS: -1, Footprint: -1}
@@ -121,7 +124,9 @@ func RerunPeaks(ctx context.Context, outputCap int, args ...string) (code int, o
 // RerunViaPeaks runs the child as RerunVia does, behind wrapper, with the same results and refusals,
 // and also returns the Peaks of the process it starts, the wrapper. On Linux and macOS the resident set
 // size counts the descendants the wrapper waited for, so a wrapper that waits for the child counts it;
-// on Windows it is the wrapper's alone. The footprint is the wrapper's alone, so it is the child's
+// on Windows it is the wrapper's alone. On Linux it is the wrapper's wait's rusage, not a report, so it
+// is also at least this process's own peak at the wrapper's start, as RerunPeak says the kernel
+// carries it. The footprint is the wrapper's alone, so it is the child's
 // where the wrapper becomes the child by exec, as env and sandbox-exec do, and the wrapper's own where
 // it starts the child as a process of its own.
 func RerunViaPeaks(ctx context.Context, outputCap int, wrapper []string, args ...string) (code int, out []byte, peaks Peaks, err error) {
@@ -287,6 +292,19 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	if err != nil {
 		return -1, nil, err
 	}
+	var report func() (int64, error)
+	var askErr error
+	if peak != nil {
+		// On Linux the child reports its own peak (peak_linux.go says why), into a file named last in
+		// its environment, so no entry before it replaces it.
+		var entry string
+		var done func()
+		entry, report, done, askErr = askPeak(via)
+		defer done()
+		if entry != "" {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
 	// Kept on every path, a clean exit's too: os/exec starts the timer when the child exits, and with
 	// none a grandchild holding the pipe would hold Wait for good.
 	cmd.WaitDelay, _ = in.conf.waitDelay() // a refused delay never reaches active: isolate refused it
@@ -334,7 +352,12 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	close(waited)
 	wg.Wait()
 	how.kill.reaped(cmd.ProcessState)
-	if readPeak != nil {
+	switch {
+	case askErr != nil:
+		peakErr = askErr
+	case report != nil:
+		peak.RSS, peakErr = report()
+	case readPeak != nil:
 		peak.RSS, peakErr = readPeak(cmd.ProcessState)
 	}
 	out = append(stdout.b, stderr.b...)
