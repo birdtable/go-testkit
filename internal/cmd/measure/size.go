@@ -427,7 +427,17 @@ import (
 // nonetwork_linux.go 35 (CAP_NET_ADMIN as the root's ambient capability, rootIDs, which knows the root
 // by the caller's ids and that capability, and holdsNetAdmin, its capget read) and nonetwork.go 3
 // (NoNetwork's doc of the maps). 11406 is 0.3% over v0.14.1's 11368.
-const Ceiling = 11406
+//
+// Raised by 390 to 11796, by measure, for the tree a started program and a Rerun child lead, which
+// every end of theirs ends: tree_windows.go 168 (the Job Object that kills on close, its child started
+// suspended and put in it before its first thread runs, and kernel32's declarations, copied from
+// contain's), tree_unix.go 116 (the process group, its kill while the child is unreaped, and the
+// reaper that kills it when the test process dies), tree_linux.go 18 (Pdeathsig and the thread held
+// for it), tree_other.go 19, tree_darwin.go 7 and tree_notlinux.go 6 (none of that elsewhere),
+// start.go 42 (Start and its wait on the one thread, and Kill's and Start's docs of the tree),
+// rerun.go 20 (the tree around the child's start and wait, and Rerun's doc of it) and killat 6 fewer
+// (ownTree, which every start now does). 11796 is 3.4% over v0.14.2's 11406.
+const Ceiling = 11796
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

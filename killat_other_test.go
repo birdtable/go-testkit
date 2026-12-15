@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// Off Linux and macOS RerunKillAt starts no child, and its error matches errors.ErrUnsupported: on
-// Windows a Rerun child is held by a handle, in no job object, so there is no tree to kill.
+// Off Linux and macOS RerunKillAt starts no child, and its error matches errors.ErrUnsupported: its
+// kill at the marker is SIGKILL to the child's group while the child is unreaped, which Windows does
+// not give.
 //
 // What it costs when this fails: a crash test on Windows kills the child alone, and the grandchild it
 // left goes on writing to the files the test reads as what survived.
