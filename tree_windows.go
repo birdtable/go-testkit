@@ -82,13 +82,15 @@ func newTree(cmd *exec.Cmd) (*tree, error) { //nolint:forbidigo // cli.process.1
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.CreationFlags |= createSuspended
-	cmd.Cancel = t.end
 	return t, nil
 }
 
 // started puts the suspended child in the Job, then lets its thread run.
 func (t *tree) started(p *os.Process) error {
 	pid := uint32(p.Pid) //nolint:gosec // a process id on Windows is a DWORD, so it fits
+	if pid != 0 {
+		return resume(pid)
+	}
 	h, err := syscall.OpenProcess(processSetQuota|processTerminate, false, pid)
 	if err != nil {
 		return fmt.Errorf("opening process %d for its Job: %w", pid, err)
