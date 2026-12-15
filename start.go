@@ -40,7 +40,9 @@ type Running struct {
 // and the death of the test process, by SIGKILL or a -timeout panic, which runs no deferred code. On
 // Linux and macOS a reaper, /bin/sh in a group of its own, kills the group when the test process dies,
 // and on Linux the program has Pdeathsig too; on Windows the Job ends when its last handle, the test
-// process's, closes. A process that leaves the group, by setsid or setpgid, is not in it. A program
+// process's, closes. On macOS a test process that dies in the microseconds between the program's start
+// and the reaper's reading of its group leaves the group running; on Linux Pdeathsig ends the program
+// then. A process that leaves the group, by setsid or setpgid, is not in it. A program
 // that ends by itself is waited for and its group is not killed: then what it started outlives it on
 // Linux and macOS, and on Windows ends once its Wait has returned, when the Job's handle closes. On
 // every other system the program alone is killed. The program runs in a process group of its own on

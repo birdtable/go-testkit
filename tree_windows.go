@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sync"
 	"syscall" //nolint:depguard // arch.ports.24: the Job Object's kernel32 calls, which testkit, importing none of birdtable's libraries, names itself, as interrupt_windows.go does
 	"unsafe"
 )
@@ -61,8 +62,12 @@ type threadEntry struct {
 // tree is a started child's Job Object, of its own, which kills every process in it when its last
 // handle closes. Only the test process holds the handle: it is not inherited, so the Job ends the
 // child and all it started when the test process closes it, after Wait, or dies. The child is started
-// suspended and put in the Job before its first thread runs, so nothing it starts is outside it.
+// suspended and put in the Job before its first thread runs, so nothing it starts is outside it. mu
+// holds job: close runs after Wait and outside Running's lock, so a Kill may meet it, and once job
+// is closed it is 0, which no end reads as a handle, since Windows gives a closed handle's value to
+// the next one opened.
 type tree struct {
+	mu  sync.Mutex
 	job syscall.Handle
 }
 
@@ -133,9 +138,15 @@ func resume(pid uint32) error {
 	}
 }
 
-// end ends every process in the Job, the child's first. It is cmd's Cancel; the handle is the test
-// process's own, so it never reaches another Job.
+// end ends every process in the Job, the child's first. It is cmd's Cancel. Once close has closed
+// the Job's handle, which ended what was in it, end does nothing: a Kill whose kill of the child
+// came before close does not fail, and no handle of another Job is ended.
 func (t *tree) end() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.job == 0 {
+		return nil
+	}
 	if ok, _, err := terminateJobObject.Call(uintptr(t.job), killedCode); ok == 0 {
 		return fmt.Errorf("ending the Job Object: %w", err)
 	}
@@ -156,6 +167,8 @@ func (*tree) exited() error { return nil }
 
 // close closes the Job's handle, the last, which ends what is still in it.
 func (t *tree) close() error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if t.job == 0 {
 		return nil
 	}

@@ -437,7 +437,12 @@ import (
 // start.go 42 (Start and its wait on the one thread, and Kill's and Start's docs of the tree),
 // rerun.go 20 (the tree around the child's start and wait, and Rerun's doc of it) and killat 6 fewer
 // (ownTree, which every start now does). 11796 is 3.4% over v0.14.2's 11406.
-const Ceiling = 11796
+//
+// Raised by 15 to 11811, by measure, for the Kill that meets the Job's close on Windows:
+// tree_windows.go 13 (the lock over the Job's handle, and end, which does nothing once it is closed)
+// and start.go 2 (Start's doc of the window on macOS before the reaper reads the group). 11811 is 3.6%
+// over v0.14.2's 11406.
+const Ceiling = 11811
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
