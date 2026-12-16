@@ -12,7 +12,8 @@ import (
 const execWrapper = "/usr/bin/env"
 
 // A child of RerunViaPeaks that touches 64 MiB, behind a wrapper that starts it and waits for it, reads
-// a peak resident set size of 64 MiB or more, as the wrapper's wait counts it; on macOS the footprint
+// a peak resident set size of 64 MiB or more, as the wrapper's wait counts it on macOS and the child's
+// own report on Linux; on macOS the footprint
 // there is the wrapper's own, at least nine tenths of 64 MiB below that. Behind env, which becomes the
 // child by exec, both figures are 64 MiB or more, the footprint on macOS.
 //
