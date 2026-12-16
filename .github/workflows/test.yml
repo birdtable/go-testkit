@@ -25,7 +25,7 @@ permissions:
 jobs:
   ci:
     if: ${{ !github.event.repository.private && (github.event_name == 'merge_group' || github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci:full') || startsWith(github.head_ref, 'drain-') && github.event.pull_request.draft != true && github.event.action != 'synchronize')) }}
-    uses: birdtable/ci/.github/workflows/go-lib.yml@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
+    uses: birdtable/ci/.github/workflows/go-lib.yml@bcdcb22c6cd3577025786fb11725e303583b5bc1 # main
     with:
       select: 'off'
       modules: '[".", "contain", "taskfile", "gate"]'
@@ -34,13 +34,17 @@ jobs:
       no-test-packages: '["github.com/birdtable/go-testkit/internal/example/secondconsumer/sweep", "github.com/birdtable/go-testkit/internal/fakeprogram"]'
       prepare: .github/ci/prepare.sh
       api: false
+      # Every lint finding of the whole tree, counted by linter for linux, darwin and windows, which gates
+      # nothing; the gating lint reads the same three systems.
+      lint-goos: '["linux", "darwin", "windows"]'
+      lint-summary: true
       # The plugin .gragas/plugins names, and the history gragas and the checks read.
       gragas: blocking
       fetch-depth: 0
       build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
       vuln-goos: '["darwin", "linux", "windows"]'
       checks-os: '["ubuntu-latest", "windows-latest", "ubuntu-24.04-arm", "windows-11-arm"]'
-      extra-checks: '[{"task":"ci-checks", "systems":["ubuntu-latest", "ubuntu-24.04-arm"], "paths":["**"]}, {"task":"ci-checks-lint", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-lint-more", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-rest", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-cross", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-more", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]},{"task":"ci-lint-counts", "paths":["**"]}]'
+      extra-checks: '[{"task":"ci-checks", "systems":["ubuntu-latest", "ubuntu-24.04-arm"], "paths":["**"]}, {"task":"ci-checks-lint", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-lint-more", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-rest", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-cross", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}, {"task":"ci-checks-more", "systems":["windows-latest", "windows-11-arm"], "paths":["**"]}]'
       proof-from-label: true
   verdict:
     if: ${{ !github.event.repository.private && always() && github.event_name != 'push' }}
@@ -49,7 +53,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # A commit of birdtable/ci's main, which Dependabot moves on.
-      - uses: birdtable/ci/actions/verdict@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
+      - uses: birdtable/ci/actions/verdict@bcdcb22c6cd3577025786fb11725e303583b5bc1 # main
         with:
           needs: ${{ toJSON(needs) }}
           proof: true

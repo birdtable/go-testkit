@@ -126,13 +126,15 @@ func RerunPeaks(ctx context.Context, outputCap int, args ...string) (code int, o
 }
 
 // RerunViaPeaks runs the child as RerunVia does, behind wrapper, with the same results and refusals,
-// and also returns the Peaks of the process it starts, the wrapper. On Linux and macOS the resident set
-// size counts the descendants the wrapper waited for, so a wrapper that waits for the child counts it;
-// on Windows it is the wrapper's alone. On Linux it is the wrapper's wait's rusage, not a report, so it
-// is also at least this process's own peak at the wrapper's start, as RerunPeak says the kernel
-// carries it. The footprint is the wrapper's alone, so it is the child's
-// where the wrapper becomes the child by exec, as env and sandbox-exec do, and the wrapper's own where
-// it starts the child as a process of its own.
+// and also returns the Peaks of the process it starts, the wrapper. On macOS the resident set size
+// counts the descendants the wrapper waited for, so a wrapper that waits for the child counts it; on
+// Windows it is the wrapper's alone. On Linux it is the child's own report, as RerunPeak reads it,
+// never the wrapper's memory or its other children, nor its wait's rusage, which the kernel floors at
+// this process's peak at its start. So on Linux no report is no figure: besides RerunPeak's cases, a
+// child the wrapper does not hand the environment, or does not wait for, or that cannot open the
+// report's file in the temporary folder, as in a sandbox that hides it. The footprint is the wrapper's
+// alone, so it is the child's where the wrapper becomes the child by exec, as env and sandbox-exec do,
+// and the wrapper's own where it starts the child as a process of its own.
 func RerunViaPeaks(ctx context.Context, outputCap int, wrapper []string, args ...string) (code int, out []byte, peaks Peaks, err error) {
 	peaks = Peaks{RSS: -1, Footprint: -1}
 	if err := refusedWrapper(wrapper); err != nil {
@@ -303,7 +305,7 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 		// its environment, so no entry before it replaces it.
 		var entry string
 		var done func()
-		entry, report, done, askErr = askPeak(via)
+		entry, report, done, askErr = askPeak()
 		defer done()
 		if entry != "" {
 			cmd.Env = append(cmd.Env, entry)
