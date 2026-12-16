@@ -6,7 +6,7 @@ go mod download
 tools="task actionlint apidiff changie gitleaks go-licenses"
 systems="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64 aix/ppc64 illumos/amd64 solaris/amd64 linux/mips64le"
 case "$1" in
-  ci-lint)
+  ci-lint | ci-lint-root | ci-lint-more)
     tools=task
     arch=$(go env GOARCH)
     systems="linux/$arch darwin/$arch windows/$arch aix/ppc64 illumos/amd64 solaris/amd64"
