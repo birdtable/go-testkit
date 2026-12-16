@@ -25,12 +25,13 @@ const root = "../.."
 // gitLimit bounds each git command the test runs.
 const gitLimit = time.Minute
 
-// modules are testkit's three: each one's folder from the repository's top, which holds its api folder,
+// modules are testkit's four: each one's folder from the repository's top, which holds its api folder,
 // and the prefix of its tags.
-var modules = []struct{ dir, tags string }{ //nolint:gochecknoglobals // the table of the three modules
+var modules = []struct{ dir, tags string }{ //nolint:gochecknoglobals // the table of the four modules
 	{".", "v"},
 	{"contain", "contain/v"},
 	{"taskfile", "taskfile/v"},
+	{"gate", "gate/v"},
 }
 
 // systems are the systems a contract line may name, and that "all" names.

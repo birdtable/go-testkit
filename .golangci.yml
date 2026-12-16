@@ -771,4 +771,24 @@ linters:
       - path: ^fake/main\.go$
         linters: [forbidigo]
         text: "cli\\.(errors|config)\\.3:"
+      # This repo, cli.process.1: gate imports the standard library only (go-testkit#107), as go-proc,
+      # whose runner a library starts a program through, itself requires go-testkit. Starting go, git,
+      # hatch and gitleaks is gate's job, and Command makes every child gate starts: these two lines.
+      - path: ^gate/run\.go$
+        linters: [forbidigo]
+        text: "cli\\.process\\.1: a program starts through the runner"
+        source: "^func Command\\(ctx context\\.Context, env \\[\\]string, name string, args \\.\\.\\.string\\) \\*exec\\.Cmd \\{$|^\\s*c := exec\\.CommandContext\\(ctx, name, args\\.\\.\\.\\)$"
+      # This repo, cli.process.1 (G204): the same line. Its name is a step's own tool, go, git or the
+      # path go tool gives a pinned tool, and its arguments go to that program alone, with no shell.
+      - path: ^gate/run\.go$
+        linters: [gosec]
+        text: "G204:"
+        source: "^\\s*c := exec\\.CommandContext\\(ctx, name, args\\.\\.\\.\\)$"
+      # This repo, arch.ports.1 and arch.ports.24: Budget picks the row of budgets.yaml by the kind of
+      # host the file's host line names, a name compared to a line, with no code path per system; go-proc
+      # and go-files, which name a system, require go-testkit, so gate cannot import them. This line.
+      - path: ^gate/budget\.go$
+        linters: [forbidigo]
+        text: "arch\\.ports\\.1, arch\\.ports\\.24:"
+        source: "^\\s*host:\\s+runtime\\.GOOS \\+ \"-\" \\+ runtime\\.GOARCH,$"
 # slot overrides end

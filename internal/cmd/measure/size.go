@@ -442,7 +442,15 @@ import (
 // tree_windows.go 13 (the lock over the Job's handle, and end, which does nothing once it is closed)
 // and start.go 2 (Start's doc of the window on macOS before the reaper reads the group). 11811 is 3.6%
 // over v0.14.2's 11406.
-const Ceiling = 11811
+//
+// Raised by 859 to 12670, by measure, for the gate module, a module of its own: the steps go-shell,
+// go-run and go-console each kept a copy of, moved here as one, so each library's copy goes when it
+// takes gate. budget.go 383 (the budget step, Hold, the host's two spellings and hatch's arguments),
+// run.go 226 (Run, the kept streams and the child helpers), contract.go 119 (the contract step and
+// lost, in process where go-shell and go-console ran internal/contract/removed), size.go 64 (the
+// size step and lines), secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts
+// none. The root, contain and taskfile have not changed. 12670 is 11.1% over v0.14.2's 11406.
+const Ceiling = 12670
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
