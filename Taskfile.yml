@@ -608,50 +608,53 @@ tasks:
     internal: true
     deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
 
-  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks, which
+  # gives each job the task runner tools.lock pins: each runs its part of ci, or the release tier, three
+  # members at a time. TOOLS are the pinned tools two of its members run at once, and LINT says whether
+  # golangci-lint is one: ci-members builds each first, one at a time, since two go tool -n runs of one
+  # tool that is not built yet race, and the loser is handed "DO NOT USE - invalid binary cache entry".
   ci-checks:
-    desc: 'the checks job on Linux: warm the caches, then task ci'
+    desc: 'the checks job on Linux: task ci'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci}
+      - task: ci-members
+        vars: {JOB: ci, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
 
   ci-checks-lint:
-    desc: 'the lint half of the checks job on Windows: warm the caches, then task ci-lint'
+    desc: 'the lint half of the checks job on Windows: task ci-lint'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-lint}
+      - task: ci-members
+        vars: {JOB: ci-lint, TOOLS: '', LINT: 'true'}
 
   ci-checks-rest:
-    desc: 'the checks job on Windows but its lint and cross-system members: warm the caches, then task ci-rest'
+    desc: 'the checks job on Windows but its lint and cross-system members: task ci-rest'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-rest}
+      - task: ci-members
+        vars: {JOB: ci-rest, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'false'}
 
   ci-checks-cross:
-    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: warm the caches, then task ci-cross'
+    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: task ci-cross'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-cross}
+      - task: ci-members
+        vars: {JOB: ci-cross, TOOLS: '', LINT: 'false'}
 
   ci-checks-more:
-    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: warm the caches, then task ci-more'
+    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: task ci-more'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-more}
+      - task: ci-members
+        vars: {JOB: ci-more, TOOLS: '', LINT: 'false'}
 
   ci-release:
-    desc: 'the release tier on a hosted runner: warm the caches, then task release three members at a time'
+    desc: 'the release tier on a hosted runner: task release, three members at a time'
     cmds:
-      - task: ci-warm
-        vars: {JOB: release}
+      - task: ci-members
+        vars: {JOB: release, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
 
-  ci-warm:
+  ci-members:
     internal: true
     cmds:
-      - bash .github/ci/ci-warm.sh {{.JOB}}
+      - for: { var: TOOLS, split: ' ' }
+        if: '{{ne .ITEM ""}}'
+        cmd: go tool -modfile=tools/{{.ITEM}}.mod -n {{.ITEM}}
+      - cmd: CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint
+        if: '{{eq .LINT "true"}}'
       - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
-
-  ci-lint-counts:
-    desc: 'every lint finding of the whole tree, counted by linter for each system; findings do not fail it'
-    cmds:
-      - bash .github/ci/ci-lint-counts.sh
