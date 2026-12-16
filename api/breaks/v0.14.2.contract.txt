@@ -1,2 +1,3 @@
+.	TestAPeakFileIsInAFolderOnlyItsOwnerCanOpen	linux	On Linux the file a child of RerunPeaks reports its peak into is an empty file only its owner can open, in a folder of its own of mode 0700, read as -1 with errors.ErrUnsupported while empty, and removed with its folder once read; a child behind RerunVia's wrapper is given none.
 .	TestARerunChildWhoseParentIsGoneEndsAtItsOwnTimeout	all	A child of Rerun whose parent is gone before it could end it ends by itself, by go test's own timeout: what was left of its caller's deadline and 10 s more.
 .	TestRerunKillAtIsRefusedOnWindows	windows	On Windows, where a Rerun child is held by a handle in no job object, RerunKillAt starts no child, prints nothing, and its error matches errors.ErrUnsupported.
