@@ -336,7 +336,7 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 		return -1, nil, errors.Join(err, t.close())
 	}
 	if err := t.started(cmd.Process); err != nil {
-		return -1, nil, errors.Join(fmt.Errorf("the rerun child's tree: %w", err), t.kill(cmd.Process), t.exited(), ignoreExit(cmd.Wait()), t.close())
+		return -1, nil, errors.Join(fmt.Errorf("the rerun child's tree: %w", err), t.kill(cmd.Process), t.exited(false), ignoreExit(cmd.Wait()), t.close())
 	}
 	var readPeak func(*os.ProcessState) (int64, error)
 	var peakErr error
@@ -365,7 +365,7 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	// Before Wait, which reaps the child: the kill is sent while its group's id is still its own.
 	how.kill.untilExit(&wg, cmd.Process.Pid)
 	// Before Wait too: the reaper is let go while the group's id is still the child's.
-	treeErr := t.exited()
+	treeErr := t.exited(false) // what a child left runs on: a grandchild holding its streams is RerunWaitDelay's
 	err = cmd.Wait()
 	treeErr = errors.Join(treeErr, t.close())
 	if treeErr != nil {

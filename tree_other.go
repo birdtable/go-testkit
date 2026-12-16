@@ -15,5 +15,5 @@ type tree struct{}
 func newTree(*exec.Cmd) (*tree, error)  { return &tree{}, nil } //nolint:forbidigo // cli.process.1: the child Start or Rerun starts, handed here, which starts nothing
 func (*tree) started(*os.Process) error { return nil }
 func (*tree) kill(p *os.Process) error  { return p.Kill() } //nolint:wrapcheck // Kill's own error, as Running.Kill gave it before
-func (*tree) exited() error             { return nil }
+func (*tree) exited(bool) error         { return nil }
 func (*tree) close() error              { return nil }

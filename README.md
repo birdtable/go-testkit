@@ -20,6 +20,7 @@ Go tests that can't see your home folder, your git settings or the tokens in you
 - Plant fake secrets and fail the test if one shows up in a file, a SQLite file, a zip, a log or a returned error, raw or encoded as hex, base64, URL escapes or UTF-16. The failure never prints the value.
 - Hold your tests, and every process they start, to loopback with `NoNetwork`. The system enforces it (the macOS sandbox, a Linux network namespace), and it's checked before any test runs.
 - Stand-in programs instead of shell scripts: they behave the same on every system and never outlive the test.
+- Start a program you built, or one installed on disk, as a process tree that ends with the test, at its timeout or before the test's deadline: nothing it started is left running.
 - Prove a parser's size cap at its exact edge, in bounded memory, for any format.
 - Catch leaked goroutines, leaked open files, and a blocked dial your code swallowed.
 - The root module uses the standard library only.

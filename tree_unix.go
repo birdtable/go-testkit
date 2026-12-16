@@ -19,7 +19,8 @@ const reaperScript = `read -r g || exit 0; read -r w || kill -s KILL -- "-$g" 2>
 
 // tree is a started child's process group: the child is its leader, and each process it starts is in
 // it unless it leaves by setsid or setpgid. Each end the child is given (its context, Kill, a test
-// process that dies) kills the group, and the group is killed only while the child is unreaped, so its
+// process that dies) kills the group, and so does a Start child's own exit, which leaves nothing of
+// its group running. The group is killed only while the child is unreaped, so its
 // id is still the child's and no later group that took it is ever sent the kill.
 //
 // The reaper is /bin/sh, in a group of its own so the group's kill never reaches it, with the read end
@@ -85,10 +86,20 @@ func (t *tree) end() error {
 // kill is Running.Kill's end: the group's kill.
 func (t *tree) kill(*os.Process) error { return t.end() }
 
-// exited waits until the child has exited, leaving it unreaped, then marks it gone, so no kill is sent
-// once Wait may reap it, and lets the reaper go while the group's id is still the child's.
-func (t *tree) exited() error {
-	err := exitedUnreaped(t.cmd.Process.Pid)
+// exited waits until the child has exited, leaving it unreaped. With endLeft it then kills the group,
+// what the child left in it, while the child's unreaped id still holds the group's, so no other group
+// can have taken it. Then it marks the child gone, so no kill is sent once Wait may reap it, and lets
+// the reaper go while the group's id is still the child's.
+func (t *tree) exited(endLeft bool) error {
+	pid := t.cmd.Process.Pid
+	err := exitedUnreaped(pid)
+	if endLeft && err == nil {
+		// ESRCH, and EPERM on macOS, is a group with no process left the test may signal, the child
+		// unreaped alone: a group with one is sent the kill and gives no error.
+		if kerr := killGroup(pid); kerr != nil && !errors.Is(kerr, syscall.ESRCH) && !errors.Is(kerr, syscall.EPERM) {
+			err = fmt.Errorf("killing what the child %d left in its group: %w", pid, kerr)
+		}
+	}
 	t.mu.Lock()
 	t.gone = true
 	t.mu.Unlock()
