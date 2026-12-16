@@ -44,7 +44,7 @@ func treePids(t testing.TB, r *Running) (leader, child int) {
 //
 // What it costs when this fails: a test that starts an installed program leaves it and its children
 // running past the test and the test binary, as a detached start does.
-func TestAProgramStartedForATestEndsWithItsTreeAsTheTestEnds(t *testing.T) {
+func TestAProgramStartedForATestEndsWithItsTreeAsTheTestEnds(t *testing.T) { //nolint:tparallel // its subtest is serial: the test reads the tree once the subtest has ended
 	t.Parallel()
 	path := installedTree(t)
 	var leader, child int
@@ -66,6 +66,31 @@ func TestAProgramStartedForATestEndsWithItsTreeAsTheTestEnds(t *testing.T) {
 	}
 	if res := r.Wait(); res.Code != -1 {
 		t.Errorf("the program the test's end ended has code %d, want -1: %+v", res.Code, res)
+	}
+}
+
+// TestAProgramStartedForATestThatEndsByItselfLeavesNothingOfItsTree: a program on disk started by
+// its path with StartFor that exits by itself, leaving its child running, keeps its code 0, and once
+// the test that started it has ended the child is gone too, read by its pid.
+//
+// What it costs when this fails: a test of a command that starts a worker and exits leaves the worker
+// running past the test and the test binary.
+func TestAProgramStartedForATestThatEndsByItselfLeavesNothingOfItsTree(t *testing.T) { //nolint:tparallel // its subtest is serial: the test reads the tree once the subtest has ended
+	t.Parallel()
+	path := installedTree(t)
+	var child int
+	t.Run("the test", func(st *testing.T) {
+		r := Program(path).StartFor(st, time.Hour, "exit")
+		_, child = treePids(st, r)
+		if res := r.Wait(); res.Code != 0 {
+			st.Errorf("the program that ended by itself has %+v, want code 0", res)
+		}
+	})
+	if child == 0 {
+		return
+	}
+	if left := survivors(t, child); len(left) > 0 {
+		t.Errorf("the test that started the program ended, and the child it left when it ended by itself, pid %d, still ran", child)
 	}
 }
 

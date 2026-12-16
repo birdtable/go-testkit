@@ -455,11 +455,12 @@ import (
 // cmd/census (2) and gate (3) each say what they are built on, what they add and what the caller
 // configures. 12682 is 11.2% over v0.14.2's 11406.
 //
-// Raised by 103 to 12785, by measure, for a program on disk started as a tree that ends with its test:
-// start.go 67 (StartFor, its end from the timeout and the test's deadline, and their doc) and
-// binary.go 36 (Program, its refusals, X's and Trimpath's of a Program, and resolve's path). The tree
-// code is v0.15.0's, unchanged. 12785 is 0.8% over v0.15.0's 12682.
-const Ceiling = 12785
+// Raised by 119 to 12801, by measure, for a program on disk started as a tree that ends with its test:
+// start.go 71 (StartFor, its end from the timeout and the test's deadline, and their doc, and Start's
+// doc of the tree a program that ends by itself ends), binary.go 36 (Program, its refusals, X's and
+// Trimpath's of a Program, and resolve's path), tree_unix.go 11 (the group's kill as a Start child
+// exits, while it is unreaped) and tree_windows.go 1 (exited's doc). 12801 is 0.9% over v0.15.0's 12682.
+const Ceiling = 12801
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

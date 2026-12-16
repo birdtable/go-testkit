@@ -162,8 +162,9 @@ func (t *tree) kill(p *os.Process) error {
 	return t.end()
 }
 
-// exited is nothing on Windows: the Job's handle holds no id another process may take.
-func (*tree) exited() error { return nil }
+// exited is nothing on Windows: the Job's handle holds no id another process may take, and what the
+// child left in its Job ends at close, once the child's Wait has returned.
+func (*tree) exited(bool) error { return nil }
 
 // close closes the Job's handle, the last, which ends what is still in it.
 func (t *tree) close() error {

@@ -19,9 +19,11 @@ import (
 // test's -timeout panics. When t has no deadline (a *testing.B, or -timeout 0) and timeout is zero,
 // StartFor refuses, as Start refuses a context with no deadline, and so it refuses a timeout below
 // zero: each fails t, starting nothing. Each end is Start's, of the whole tree: the context's,
-// at the deadline or as t ends, and the death of the test process. t's Cleanup kills the tree and
-// waits for the program, so no process of the tree runs once t has ended; its Wait then has code -1,
-// as a program its context ended. A start that fails fails t.
+// at the deadline or as t ends, the program's own exit, and the death of the test process. t's
+// Cleanup kills the tree and waits for the program, so no process of the tree runs once t has ended,
+// whether the program was still running then or had ended by itself and left a child; a process that
+// left the tree, by setsid or setpgid, is not in it. A program still running at t's end has code -1
+// from Wait, as a program its context ended. A start that fails fails t.
 func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *Running {
 	t.Helper()
 	td, ok := testDeadline(t)
@@ -49,6 +51,7 @@ func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *
 // testDeadline is t's deadline, which a *testing.T has from -timeout and a *testing.B and a
 // *testing.F do not.
 func testDeadline(t testing.TB) (time.Time, bool) {
+	t.Helper()
 	if d, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
 		return d.Deadline()
 	}
@@ -110,8 +113,9 @@ type Running struct {
 // process's, closes. On macOS a test process that dies in the microseconds between the program's start
 // and the reaper's reading of its group leaves the group running; on Linux Pdeathsig ends the program
 // then. A process that leaves the group, by setsid or setpgid, is not in it. A program
-// that ends by itself is waited for and its group is not killed: then what it started outlives it on
-// Linux and macOS, and on Windows ends once its Wait has returned, when the Job's handle closes. On
+// that ends by itself ends its tree too, and keeps its own code: on Linux and macOS its group is killed
+// as it exits, before it is reaped, so its id is still the group's; on Windows the Job ends once its
+// Wait has returned, when the Job's handle closes. On
 // every other system the program alone is killed. The program runs in a process group of its own on
 // Windows too, so Interrupt reaches it and its group alone. Its stdin is empty.
 func (b *Binary) Start(ctx context.Context, args ...string) (*Running, error) {
@@ -158,7 +162,7 @@ func (r *Running) run(started chan<- error) {
 		}
 	}
 	if err != nil {
-		started <- errors.Join(err, t.kill(r.cmd.Process), t.exited(), ignoreExit(r.cmd.Wait()), t.close())
+		started <- errors.Join(err, t.kill(r.cmd.Process), t.exited(true), ignoreExit(r.cmd.Wait()), t.close())
 		return
 	}
 	r.t = t
@@ -179,7 +183,7 @@ func ignoreExit(err error) error {
 // reach io.EOF; then, under mu, it marks the program ended, so no signal is sent after, lets its hold
 // go and writes its Result.
 func (r *Running) wait() {
-	exitErr := r.t.exited()
+	exitErr := r.t.exited(true)
 	err := r.cmd.Wait()
 	closeErr := r.t.close()
 	r.out.close()
