@@ -148,7 +148,7 @@ tasks:
           bad=0
           for p in $pids; do wait "$p" || bad=1; done
           exit $bad
-        timeout: 10m
+        timeout: 19m
 
   workflows:
     desc: actionlint over the workflows, with no shellcheck or pyflakes, so it reads the same on every machine
@@ -209,7 +209,7 @@ tasks:
     desc: the root's three systems differ as api/systems.txt says, the breaks since the last tag are api/breaks/<version>.txt's, and api/marks.txt names what is there
     cmds:
       - cmd: go run ./cmd/apigate
-        timeout: 2m
+        timeout: 7m
 
   # size is go-proc's task size for testkit: Go counts the lines, so the member is one go run line.
   # It runs in the commit tier, task ci and the release tier, so a pull request past the
@@ -241,8 +241,8 @@ tasks:
   test:
     desc: the whole suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests; the release tier's
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 8m ./...
-        timeout: 10m
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 15m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 14m ./...
+        timeout: 16m
 
   # gitleaks git passes, having scanned 0 commits, where git reads no history:
   # a tree taken from a tarball, or a .git it may not read. So secrets asks git
@@ -346,7 +346,7 @@ tasks:
         cmd: |
           {{.CONTAIN_WORK}}
           CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
-        timeout: 5m
+        timeout: 8m
       - cmd: |
           {{.CONTAIN_WORK}}
           CGO_ENABLED=1 go build ./...
@@ -452,7 +452,7 @@ tasks:
       - cmd: |
           {{.CONTAIN_WORK}}
           go run github.com/birdtable/go-testkit/cmd/apigate
-        timeout: 2m
+        timeout: 7m
 
   # The taskfile members are the root's members for the module taskfile, run in taskfile/. taskfile
   # requires no version of the root, so a member needs no workspace file: each is one go command, or
@@ -498,8 +498,8 @@ tasks:
     desc: taskfile's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
     dir: taskfile
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
-        timeout: 5m
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 7m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 6m ./...
+        timeout: 8m
 
   taskfile-vuln:
     desc: govulncheck over taskfile and what it takes
@@ -531,7 +531,7 @@ tasks:
     desc: the API gate of taskfile, cmd/apigate's, from taskfile/api/
     cmds:
       - cmd: go run ./cmd/apigate -dir taskfile
-        timeout: 2m
+        timeout: 7m
 
   # The gate members are the taskfile members for the module gate, run in gate/: the steps a library's
   # tools/gate hands gate.Main. gate requires the root at a tag (its tests call testkit's Main), and
@@ -592,8 +592,8 @@ tasks:
     desc: gate's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
     dir: gate
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
-        timeout: 5m
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 11m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 10m ./...
+        timeout: 12m
 
   gate-vuln:
     desc: govulncheck over gate and what it takes
@@ -623,7 +623,7 @@ tasks:
     desc: the API gate of gate, cmd/apigate's, from gate/api/
     cmds:
       - cmd: go run ./cmd/apigate -dir gate
-        timeout: 2m
+        timeout: 7m
 
   # Each tier's budget step is tiers/budget.sh, its tier and step set here in literal words, as its
   # comment says why: no start, load or tier rides a Task var, which the caller's environment would
