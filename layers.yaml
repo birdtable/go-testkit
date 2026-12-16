@@ -1,7 +1,7 @@
 # What each package of github.com/birdtable/go-testkit may import of the module, besides the
 # standard library. A package not listed imports nothing of the module. The tests of a package
 # may also import what tests-may names. The root package's path is a dot. A folder with a go.mod
-# of its own is another module (contain, taskfile): it has no row here, and no package here may import it.
+# of its own is another module (contain, taskfile, gate): it has no row here, and no package here may import it.
 module: github.com/birdtable/go-testkit
 packages:
   - path: .

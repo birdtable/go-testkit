@@ -5,7 +5,7 @@
 # The release tier on a Linux or Windows amd64 host that is not a hosted runner (GITHUB_ACTIONS unset) has its own budget, release-budget-session.
 # On any other kind of host no budget applies, and the time is printed.
 # A hosted runner (GITHUB_ACTIONS set) has no budget: its run is held by the 20-minute timeout of its job.
-# gate/budget.sh reads the host line with awk, and hatch budget reads a budget row through its --row, a key, a
+# tiers/budget.sh reads the host line with awk, and hatch budget reads a budget row through its --row, a key, a
 # colon, a space and whole seconds; so the shape is narrow: a comment line, or a key, a colon and a number.
 # The push tier has no row: it is hatch leak, which runs no test, and the tests run in CI, whose
 # jobs' timeouts hold them.
