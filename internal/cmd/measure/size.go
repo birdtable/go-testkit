@@ -454,7 +454,12 @@ import (
 // Raised by 12 to 12682, by measure, for doc lines alone: canary (4), sizecap (2), census (1),
 // cmd/census (2) and gate (3) each say what they are built on, what they add and what the caller
 // configures. 12682 is 11.2% over v0.14.2's 11406.
-const Ceiling = 12682
+//
+// Raised by 103 to 12785, by measure, for a program on disk started as a tree that ends with its test:
+// start.go 67 (StartFor, its end from the timeout and the test's deadline, and their doc) and
+// binary.go 36 (Program, its refusals, X's and Trimpath's of a Program, and resolve's path). The tree
+// code is v0.15.0's, unchanged. 12785 is 0.8% over v0.15.0's 12682.
+const Ceiling = 12785
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

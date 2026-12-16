@@ -8,8 +8,75 @@ import (
 	"os"
 	"os/exec" //nolint:depguard // testkit imports none of birdtable's libraries, so not the proc runner: a built program is started here, with its own deadline
 	"sync"
+	"testing"
 	"time"
 )
+
+// StartFor is Start bounded by the test t: the program and its tree end with t. It starts under
+// t.Context(), with a deadline at the earliest of timeout, when it is above zero, and t's deadline
+// less two graces, a grace being the larger of 100 ms and a twentieth of the time t has left, as Go's
+// own internal/testenv bounds a command; so the tree is ended, and the test can say so, before go
+// test's -timeout panics. When t has no deadline (a *testing.B, or -timeout 0) and timeout is zero,
+// StartFor refuses, as Start refuses a context with no deadline, and so it refuses a timeout below
+// zero: each fails t, starting nothing. Each end is Start's, of the whole tree: the context's,
+// at the deadline or as t ends, and the death of the test process. t's Cleanup kills the tree and
+// waits for the program, so no process of the tree runs once t has ended; its Wait then has code -1,
+// as a program its context ended. A start that fails fails t.
+func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *Running {
+	t.Helper()
+	td, ok := testDeadline(t)
+	at, err := startDeadline(time.Now(), td, ok, timeout)
+	if err != nil {
+		t.Fatalf("testkit: StartFor of %s: %v", b.key.pkg, err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), at)
+	r, err := b.Start(ctx, args...)
+	if err != nil {
+		cancel()
+		t.Fatalf("%v", err)
+	}
+	t.Cleanup(func() {
+		defer cancel()
+		if err := r.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			// On Windows a Kill that meets a program just ending by itself fails: Wait still returns.
+			t.Logf("testkit: StartFor of %s: its kill at the test's end: %v", b.key.pkg, err)
+		}
+		r.Wait()
+	})
+	return r
+}
+
+// testDeadline is t's deadline, which a *testing.T has from -timeout and a *testing.B and a
+// *testing.F do not.
+func testDeadline(t testing.TB) (time.Time, bool) {
+	if d, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
+		return d.Deadline()
+	}
+	return time.Time{}, false
+}
+
+// startDeadline is when a StartFor's program is ended, from now, the test's deadline td where it has
+// one, and timeout, or why there is no such time.
+func startDeadline(now, td time.Time, hasTD bool, timeout time.Duration) (time.Time, error) {
+	const minGrace = 100 * time.Millisecond
+	if timeout < 0 {
+		return time.Time{}, fmt.Errorf("%w: the timeout %v is below zero", ErrRefused, timeout)
+	}
+	var at time.Time
+	if timeout > 0 {
+		at = now.Add(timeout)
+	}
+	if hasTD {
+		grace := max(minGrace, td.Sub(now)/20)
+		if end := td.Add(-2 * grace); at.IsZero() || end.Before(at) {
+			at = end
+		}
+	}
+	if at.IsZero() {
+		return time.Time{}, fmt.Errorf("%w: the test has no deadline and the timeout is zero, and a program is never left to run unbounded", ErrRefused)
+	}
+	return at, nil
+}
 
 // Running is a program a Binary started and has not yet been waited for to its end.
 // Its methods may be called from any goroutine, and Wait, Stdout and Stderr more than once.
@@ -32,7 +99,7 @@ type Running struct {
 // handle on the running program, for a test that interrupts or kills it. ctx must have a deadline,
 // so no program is left to run unbounded: a ctx without one is refused with ErrRefused, and nothing
 // is started. When ctx ends first the program is killed, and its Wait has code -1 with the reason
-// last on Stderr. A build that failed, or Build's, X's or Env's refusal, is Start's error, as is a
+// last on Stderr. A build that failed, or Build's, Program's, X's or Env's refusal, is Start's error, as is a
 // start that failed.
 //
 // The program is the leader of a tree of its own: a process group on Linux and macOS, and a Job Object
