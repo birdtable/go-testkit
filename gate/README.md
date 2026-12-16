@@ -1,42 +1,72 @@
 # testkit/gate
 
-The Go a repository's Taskfile.yml calls in place of shell, for the steps of its tiers that had pipes,
-awk, loops or a scratch folder: a tier's time budget, the promise index against the last tag, the
-size of the code under a ceiling, and the guard in front of a secrets scan. Each birdtable library had
-its own copy of these, in shell or in a Go command of its own; this module is the one copy, proved once.
+The checks a Taskfile.yml runs before a commit, a push or a release, written in Go instead of shell, for Go repositories that use go-task.
 
-`github.com/birdtable/go-testkit/gate` is a module of its own beside `github.com/birdtable/go-testkit`,
-so that the root keeps to the standard library and a test binary that only isolates links none of it.
-gate imports the standard library only. A repository takes it in a thin command of its own,
-`tools/gate`, with its own go.mod, whose main hands `gate.Run` the steps by name, gate's and its own,
-with a context that ends at an interrupt, and exits with the code `Run` gives:
+- **One Go command in place of shell steps.** Your `tools/gate` program hands `Run` its steps by name, and your Taskfile.yml calls it with one `go run` line per step.
+- **Tier budgets.** `budget` times a tier, such as pre-commit or release, and fails it past its row in `budgets.yaml`, checked by hatch.
+- **API promises against the last tag.** `contract` fails when a line of `api/contract.txt` that the last `v` tag had is gone, unless a breaks file lists it.
+- **A size ceiling.** `size` counts the non-test Go lines git lists and fails above the number you give it.
+- **A guard for secrets scans.** `secrets-guard` fails where a scan of history would scan nothing: no repository, a repository above your tree, or no commit.
+- **Three exit codes:** 0 when a step holds, 1 when it doesn't, 2 for a step or argument it doesn't know. A step that fails says why on stderr.
+- **Helpers for your own steps:** `Command`, `Tool`, `Git`, `Together` and `Report` run children the same way gate's own steps do.
+
+## Install
+
+```sh
+go get github.com/birdtable/go-testkit/gate@v0.1.0
+```
+
+gate needs Go 1.27.4 or later. Its steps run `go` and `git` from your `PATH`. `budget` also runs hatch, pinned in your repository's `tools/hatch.mod`.
+
+## Quick start
+
+A `tools/gate` command with its own go.mod hands `Run` the steps it wants, gate's and its own:
 
 ```go
-package main
+package gate_test
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
-	"os/signal"
 
 	"github.com/birdtable/go-testkit/gate"
 )
 
-func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	code := gate.Run(ctx, map[string]gate.Step{
-		"budget":        gate.Budget{}.Step(),
+// A tools/gate command hands Run gate's steps and its own by name, and exits with the code Run gives.
+// Here stderr is stdout too, so the output shows every line.
+func Example() {
+	steps := map[string]gate.Step{
 		"contract":      gate.Contract(),
 		"size":          gate.Size("ui/testdata"),
 		"secrets-guard": gate.SecretsGuard(),
-		"layers":        layersStep, // the repository's own
-	}, os.Args[1:], os.Stdout, os.Stderr)
-	stop()
-	os.Exit(code)
+		// A step of your own: red past three arguments.
+		"short": func(_ context.Context, args []string, stdout, stderr io.Writer) error {
+			if len(args) > 3 {
+				fmt.Fprintf(stderr, "short: %d arguments, 3 at most\n", len(args))
+				return gate.ErrRed
+			}
+			fmt.Fprintln(stdout, "short: holds")
+			return nil
+		},
+	}
+	ctx := context.Background()
+	out := os.Stdout // the stream an Example's Output is held against
+	for _, args := range [][]string{{"short", "a", "b"}, {"short", "a", "b", "c", "d"}, {"layers"}} {
+		fmt.Fprintln(out, gate.Run(ctx, steps, args, out, out))
+	}
+	// Output:
+	// short: holds
+	// 0
+	// short: 4 arguments, 3 at most
+	// 1
+	// gate: no step "layers"
+	// 2
 }
 ```
 
-Its Taskfile.yml runs a step from the repository's top:
+In your own `main`, pass `os.Args[1:]`, `os.Stdout` and `os.Stderr`, use a context from `signal.NotifyContext` so an interrupt stops the step, and exit with the code `Run` returns. Your Taskfile.yml then runs a step from the repository's top:
 
 ```yaml
 size:
@@ -44,44 +74,41 @@ size:
     - cmd: go -C tools/gate run . -top {{.ROOT_DIR}} size 9000
 ```
 
-It is built on `os/exec`, the go tool, git, and hatch, which `Budget` runs from the repository's
-`tools/hatch.mod`, and adds one copy, made and proved once, of the steps each library kept in shell or
-in a command of its own, with one meaning for each exit. The repository configures the steps it hands
-`Run` and their arguments (`Budget`'s fields, the paths `Size` leaves out, the ceiling its Taskfile.yml
-gives `size`) and the files the steps read: `budgets.yaml`, and `api/contract.txt` with its break files.
-
-## What a step's exit says
-
-- 0: the step holds.
-- 1: it does not, or could not finish, or a line it wrote to stdout or stderr was not written. A step
-  that is red says why on stderr.
-- 2: the step was given arguments it does not take, or no step, or one `Run` was not handed.
-
 ## The steps
 
-- `budget <tier> start|end <run>` times a tier and holds it to its row of `budgets.yaml` by
-  `hatch budget`, from the repository's `tools/hatch.mod`. `start` writes `.task/budget/<tier>.<run>`
-  with the time and the load; `end` reads it, takes it away, and is red past the budget. The row is the
-  tier's own on the kind of host `budgets.yaml`'s host line names, in Go's spelling (`darwin-arm64`)
-  or uname's (`Darwin-arm64`); a release on one of `Budget.SessionHosts` takes the session row. A
-  hosted runner (`GITHUB_ACTIONS` set) and any other kind of host print the time and that no budget
-  applies. A tier in `Budget.Loaded` is excused by the load it started at.
-- `contract` holds `api/contract.txt` to the last `v` tag's copy: a line taken back since that tag is
-  red unless `api/breaks/<tag>.contract.txt` lists it. A tag on HEAD itself is not the last tag, so a
-  release is held to the one before. A shallow clone is red, since the last tag may not be in it.
-- `size <ceiling>` prints the count of the non-test Go lines git lists, tracked or not and not
-  ignored, outside `tools/` and each path handed to `Size`, and is red above the ceiling.
-- `secrets-guard` is red where a secrets scan of history would scan none: git reads no repository, the
-  repository is a folder above the tree, or it has no commit.
+| step | arguments | what it does |
+|---|---|---|
+| `budget` | `<tier> start\|end <run>` | `start` records the time and the 1-minute load in `.task/budget/`. `end` reads that record back and fails past the tier's row in `budgets.yaml`. Configure it with `Budget`'s fields. |
+| `contract` | none | Holds `api/contract.txt` to the last `v` tag's copy. A release is held to the tag before its own, and a shallow clone fails. |
+| `size` | `<ceiling>` | Prints the count of non-test Go lines outside `tools/` and the paths you pass to `Size`, and fails above the ceiling. |
+| `secrets-guard` | none | Fails where git reads no history of this tree's own. |
 
-`Command`, `Tool`, `Git`, `Together`, `Report`, `Exited`, `Child` and `NoArgs` are what a repository's
-own steps run children with.
+## Packages
 
-## Working here
+| package | what it is |
+|---|---|
+| `github.com/birdtable/go-testkit/gate` | `Run`, the steps above, and the helpers your own steps run children with. Built on `os/exec`, the go tool, git and hatch. |
 
-gate's members are the root Taskfile's `gate-*` tasks, which run in this folder. Its tests run hatch
-from the root's `tools/hatch.mod`. Its API gate files are in `api/`, and its tags are `gate/v*`.
+gate's one direct requirement is `github.com/birdtable/go-testkit` v0.14.0, which its own tests use to run in an environment that can't see your home folder, git settings or tokens. The package you import uses the standard library alone.
 
-Experimental: before v1 any name may change.
+## Platforms
 
-Licensed under Apache-2.0; see LICENSE.
+Linux and Windows on amd64 and arm64, and macOS on arm64. `Load` returns `""` on Windows, which has no load average, so a `budget` start there records no load. On a hosted CI runner (`GITHUB_ACTIONS` set), `budget` prints the time and applies no budget.
+
+## Compared with
+
+- **Shell in Taskfile.yml:** fine for one-line commands. go-task runs shell through its own interpreter, which behaves differently on Windows, and no vet, build or lint reads it.
+- **[Mage](https://magefile.org):** pick it when you'd rather replace go-task with targets written in Go.
+- **A `tools/` command of your own:** pick it when you need one or two steps and none of gate's.
+
+## Status
+
+v0.x and experimental: any name may change before v1. Changes are listed in [CHANGELOG.md](../CHANGELOG.md), and gate's releases are tagged `gate/v*`.
+
+## Docs
+
+The API is on [pkg.go.dev](https://pkg.go.dev/github.com/birdtable/go-testkit/gate). To report a security issue, see [SECURITY.md](../SECURITY.md).
+
+## License
+
+Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
