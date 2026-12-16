@@ -608,50 +608,46 @@ tasks:
     internal: true
     deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
 
-  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks, which
+  # gives each job the task runner tools.lock pins and nothing warmed: each runs its part of ci, or the
+  # release tier, three members at a time.
   ci-checks:
-    desc: 'the checks job on Linux: warm the caches, then task ci'
+    desc: 'the checks job on Linux: task ci'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: ci}
 
   ci-checks-lint:
-    desc: 'the lint half of the checks job on Windows: warm the caches, then task ci-lint'
+    desc: 'the lint half of the checks job on Windows: task ci-lint'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: ci-lint}
 
   ci-checks-rest:
-    desc: 'the checks job on Windows but its lint and cross-system members: warm the caches, then task ci-rest'
+    desc: 'the checks job on Windows but its lint and cross-system members: task ci-rest'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: ci-rest}
 
   ci-checks-cross:
-    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: warm the caches, then task ci-cross'
+    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: task ci-cross'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: ci-cross}
 
   ci-checks-more:
-    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: warm the caches, then task ci-more'
+    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: task ci-more'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: ci-more}
 
   ci-release:
-    desc: 'the release tier on a hosted runner: warm the caches, then task release three members at a time'
+    desc: 'the release tier on a hosted runner: task release, three members at a time'
     cmds:
-      - task: ci-warm
+      - task: ci-members
         vars: {JOB: release}
 
-  ci-warm:
+  ci-members:
     internal: true
     cmds:
-      - bash .github/ci/ci-warm.sh {{.JOB}}
       - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
-
-  ci-lint-counts:
-    desc: 'every lint finding of the whole tree, counted by linter for each system; findings do not fail it'
-    cmds:
-      - bash .github/ci/ci-lint-counts.sh
