@@ -27,6 +27,27 @@ func TestRerunPeaksReadsAChildThatEndsBeforeItsMainReturnsAsMinusOneOnLinux(t *t
 	}
 }
 
+// On Linux a child of RerunViaPeaks that ends before its Main returns gives no report either, and its
+// resident set size reads -1 with errors.ErrUnsupported, behind a wrapper that waits for it and
+// behind env: never the wrapper's wait's rusage, which counts the child, the wrapper and the peak exec
+// carries in from this process.
+func TestRerunViaPeaksReadsAChildThatGivesNoReportAsMinusOneOnLinux(t *testing.T) {
+	t.Parallel()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wrapper := range [][]string{{self, wrapWord}, {execWrapper}} {
+		code, out, peaks, err := RerunViaPeaks(bounded(t), testCap, wrapper, exitWord)
+		if code != exitCode {
+			t.Fatalf("behind %q, the child that panics before its Main returns: code %d; want %d:\n%s", wrapper, code, exitCode, out)
+		}
+		if peaks.RSS != -1 || !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("behind %q, RerunViaPeaks read a peak resident set size of %d bytes, %v, for a child that gave no report; want -1 and errors.ErrUnsupported", wrapper, peaks.RSS, err)
+		}
+	}
+}
+
 // A child's report is written only by a process that is a Rerun child, its environment naming the
 // helper and the file and its arguments running the helper alone, and only into the file it names,
 // which it opens to write and never makes, through no symbolic link.
