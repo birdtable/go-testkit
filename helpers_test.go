@@ -136,6 +136,8 @@ func prefixed(t *testing.T, limit context.Context, args []string) bool {
 		fmt.Fprintf(os.Stdout, "\n%s\n", killMarker) //nolint:forbidigo // the marker is the child's word to RerunKillAt, on the stream it watches
 		<-limit.Done()
 		outlived(t)
+	case len(args) == 3 && args[0] == startTreeWord:
+		startATree(t, limit, args[1], args[2])
 	case len(args) > 1 && args[0] == takeABuild:
 		takeBuild(t, args[1:])
 	default:

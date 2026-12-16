@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -76,8 +77,8 @@ func leaveAGrandchild(t *testing.T, limit context.Context, hang bool, dir string
 
 // abandonWord, as the first argument and with a file path after it, makes this test binary a wrapper
 // that leaves its child behind: it starts the command line after the path with its stdout and stderr
-// in that file, and exits 0 at once, so the child outlives the parent that was to end it, as a child
-// of a killed test binary does.
+// in that file, writes the child's pid to the path with ".pid" added, and exits 0 at once, so the
+// child outlives the parent that was to end it, as a child of a killed test binary does.
 const abandonWord = "testkit-abandon"
 
 // abandon is that wrapper: it starts argv with its output in the file at out, and is 0, or 2 when it
@@ -92,6 +93,9 @@ func abandon(out string, argv []string) int {
 	cmd := exec.Command(argv[0], argv[1:]...) //nolint:gosec,noctx // the command line RerunVia hands its wrapper; the child's own -test.timeout is what ends it
 	cmd.Stdout, cmd.Stderr = f, f
 	if cmd.Start() != nil {
+		return 2
+	}
+	if os.WriteFile(out+".pid", []byte(strconv.Itoa(cmd.Process.Pid)), 0o600) != nil {
 		return 2
 	}
 	return 0
