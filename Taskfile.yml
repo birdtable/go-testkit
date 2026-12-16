@@ -310,24 +310,30 @@ tasks:
   # The contain members are the root's members for the module contain, each opened by
   # CONTAIN_WORK. A tool is built for the root, where -modfile works, and run in contain/, where the
   # workspace file is in force and -modfile is refused.
+  # contain-vet and contain-build run each system as a command of its own, as vet and build do, so each
+  # has its own timeout: as one command for every system, each passed 5m on a cold release host
+  # with the tier's other members beside it (contain-vet on Windows, contain-build on macOS).
   contain-vet:
     desc: go vet of contain for each system, MORE_SYSTEMS too, and linux/mips64le
     env:
       CONTAIN_CROSS: '{{.CROSS}}'
     cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: |
+          {{.CONTAIN_WORK}}
+          CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go vet ./...
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: |
+          {{.CONTAIN_WORK}}
+          CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go vet ./...
+        timeout: 5m
       - cmd: |
           {{.CONTAIN_WORK}}
-          bad=0
-          {{if ne .CROSS "more"}}for os in linux darwin windows; do
-            for arch in amd64 arm64; do
-              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go vet ./... || bad=1
-            done
-          done{{end}}
-          {{if ne .CROSS "main"}}for p in {{.MORE_SYSTEMS}}; do
-            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go vet ./... || bad=1
-          done
-          CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./... || bad=1{{end}}
-          exit $bad
+          CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./...
+        if: '{{ne .CROSS "main"}}'
         timeout: 5m
 
   contain-build:
@@ -335,19 +341,22 @@ tasks:
     env:
       CONTAIN_CROSS: '{{.CROSS}}'
     cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: |
+          {{.CONTAIN_WORK}}
+          CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
+        timeout: 5m
       - cmd: |
           {{.CONTAIN_WORK}}
-          bad=0
-          {{if ne .CROSS "more"}}for os in linux darwin windows; do
-            for arch in amd64 arm64; do
-              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build ./... || bad=1
-            done
-          done
-          CGO_ENABLED=1 go build ./... || bad=1{{end}}
-          {{if ne .CROSS "main"}}for p in {{.MORE_SYSTEMS}}; do
-            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build ./... || bad=1
-          done{{end}}
-          exit $bad
+          CGO_ENABLED=1 go build ./...
+        if: '{{ne .CROSS "more"}}'
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: |
+          {{.CONTAIN_WORK}}
+          CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
         timeout: 5m
 
   contain-lint:
