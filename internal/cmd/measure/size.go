@@ -450,7 +450,11 @@ import (
 // lost, in process where go-shell and go-console ran internal/contract/removed), size.go 64 (the
 // size step and lines), secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts
 // none. The root, contain and taskfile have not changed. 12670 is 11.1% over v0.14.2's 11406.
-const Ceiling = 12670
+//
+// Raised by 12 to 12682, by measure, for doc lines alone: canary (4), sizecap (2), census (1),
+// cmd/census (2) and gate (3) each say what they are built on, what they add and what the caller
+// configures. 12682 is 11.2% over v0.14.2's 11406.
+const Ceiling = 12682
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

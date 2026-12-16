@@ -185,9 +185,17 @@ then fails with an error that names the address, and an `httptest` server still 
 | [`gate`](gate) | A module of its own. The steps a Taskfile.yml calls in place of shell: a tier's time budget, the promise index against the last tag, the code's size and the guard in front of a secrets scan. |
 
 `contain`, `taskfile` and `gate` are separate modules, so a test binary that only isolates links none
-of what they need. `contain` uses [libcap](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap)
-on Linux; `taskfile` uses [yaml](https://pkg.go.dev/go.yaml.in/yaml/v3) and [`mvdan.cc/sh`](https://pkg.go.dev/mvdan.cc/sh/v3).
-`gate` imports the standard library only.
+of what they need. The root module requires no other module. What each of the other three requires, and
+what for:
+
+- `contain`: `github.com/birdtable/go-testkit` v0.5.0, whose `Main` it is an option of, and
+  [libcap's `cap`](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap), on Linux, to drop
+  the tests' capabilities and set a capability on every thread.
+- `taskfile`: `github.com/birdtable/go-testkit` v0.5.0, for its own tests' `Main`;
+  [yaml](https://pkg.go.dev/go.yaml.in/yaml/v3) to read Taskfile.yml; and
+  [`mvdan.cc/sh`](https://pkg.go.dev/mvdan.cc/sh/v3) to parse its commands' shell.
+- `gate`: `github.com/birdtable/go-testkit` v0.14.0, for its own tests' `Main`. Its code imports the
+  standard library only.
 
 A few names say less than they do:
 
