@@ -27,9 +27,10 @@ func Example() {
 		},
 	}
 	ctx := context.Background()
-	fmt.Println(gate.Run(ctx, steps, []string{"short", "a", "b"}, os.Stdout, os.Stdout))
-	fmt.Println(gate.Run(ctx, steps, []string{"short", "a", "b", "c", "d"}, os.Stdout, os.Stdout))
-	fmt.Println(gate.Run(ctx, steps, []string{"layers"}, os.Stdout, os.Stdout))
+	out := os.Stdout // the stream an Example's Output is held against
+	for _, args := range [][]string{{"short", "a", "b"}, {"short", "a", "b", "c", "d"}, {"layers"}} {
+		fmt.Fprintln(out, gate.Run(ctx, steps, args, out, out))
+	}
 	// Output:
 	// short: holds
 	// 0
