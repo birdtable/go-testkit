@@ -40,8 +40,8 @@ var ErrNotKilled = errors.New("the rerun child was not killed at its marker")
 // one that ended by itself gives its code. An empty marker, or one that holds a newline or a carriage
 // return, which no line starts with, starts nothing, and its error is ErrRefused, as Rerun's bounds are.
 // It runs on Linux and macOS alone. Elsewhere it starts nothing and its error matches
-// errors.ErrUnsupported: on Windows go-testkit holds a child by a handle of its own, in no job object,
-// so there is no tree to kill at once.
+// errors.ErrUnsupported: its kill at the marker is SIGKILL to the child's group while the child is
+// unreaped, and Windows has neither.
 func RerunKillAt(ctx context.Context, outputCap int, marker string, args ...string) (out []byte, err error) {
 	if marker == "" || strings.ContainsAny(marker, "\r\n") {
 		return nil, fmt.Errorf("%w: the marker %q, and a marker is a line's start: not empty, with no newline or carriage return", ErrRefused, marker)
@@ -69,14 +69,14 @@ type killAt struct {
 
 // The three steps rerun takes for a RerunKillAt, and none for a k of nil: every other Rerun.
 
-// tree starts the child as the leader of a process group of its own, and watches its stdout for the
-// marker. The watch reads each byte before the cap does, so the cap's cut never hides the marker.
+// tree watches the child's stdout for the marker; every rerun starts the child as the leader of a
+// process group of its own, the tree the kill ends. The watch reads each byte before the cap does, so
+// the cap's cut never hides the marker.
 func (k *killAt) tree(cmd *exec.Cmd, stdout io.Writer) {
 	if k == nil {
 		return
 	}
 	cmd.Stdout = io.MultiWriter(&k.line, stdout)
-	ownTree(cmd)
 }
 
 // untilExit kills the group of the started child pid once its marker is seen, in a goroutine wg holds,

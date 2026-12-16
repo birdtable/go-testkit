@@ -1,0 +1,2 @@
+.	TestARerunChildWhoseParentIsGoneEndsAtItsOwnTimeout	all	A child of Rerun whose parent is gone before it could end it ends by itself, by go test's own timeout: what was left of its caller's deadline and 10 s more.
+.	TestRerunKillAtIsRefusedOnWindows	windows	On Windows, where a Rerun child is held by a handle in no job object, RerunKillAt starts no child, prints nothing, and its error matches errors.ErrUnsupported.

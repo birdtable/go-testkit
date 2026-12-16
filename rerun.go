@@ -67,6 +67,10 @@ const readyLine = "testkit: the rerun child is ready for its interrupt"
 // 0 with a grandchild still holding them has code 0 and an error that is exec.ErrWaitDelay. Any other
 // error is a child that could not be started.
 //
+// The child is the leader of a tree of its own, as a program Start starts is: its deadline, its ctx,
+// its cap and the death of the test process end what it started with it, on Linux, macOS and Windows.
+// Start says how. Every Rerun variant does the same.
+//
 // The child is this binary, as the system names it to os.Executable, and runs one test of it, never
 // what a caller names: every other argument is a literal, and args go by the environment. Its
 // -test.timeout is what is left of ctx's deadline and 10 s more, so a child whose parent is gone before it
@@ -319,8 +323,18 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	if how.slowOut != nil {
 		cmd.Stdout = how.slowOut(cmd.Stdout)
 	}
+	// On one thread from the start to the wait: on Linux the child's Pdeathsig follows the thread that
+	// started it.
+	defer lockThread()()
+	t, err := newTree(cmd)
+	if err != nil {
+		return -1, nil, fmt.Errorf("the rerun child's tree: %w", err)
+	}
 	if err := cmd.Start(); err != nil {
-		return -1, nil, err
+		return -1, nil, errors.Join(err, t.close())
+	}
+	if err := t.started(cmd.Process); err != nil {
+		return -1, nil, errors.Join(fmt.Errorf("the rerun child's tree: %w", err), t.kill(cmd.Process), t.exited(), ignoreExit(cmd.Wait()), t.close())
 	}
 	var readPeak func(*os.ProcessState) (int64, error)
 	var peakErr error
@@ -348,7 +362,13 @@ func rerun(ctx context.Context, outputCap int, how rerunHow, grace time.Duration
 	}
 	// Before Wait, which reaps the child: the kill is sent while its group's id is still its own.
 	how.kill.untilExit(&wg, cmd.Process.Pid)
+	// Before Wait too: the reaper is let go while the group's id is still the child's.
+	treeErr := t.exited()
 	err = cmd.Wait()
+	treeErr = errors.Join(treeErr, t.close())
+	if treeErr != nil {
+		defer func() { err = errors.Join(err, fmt.Errorf("the rerun child's tree: %w", treeErr)) }()
+	}
 	close(waited)
 	wg.Wait()
 	how.kill.reaped(cmd.ProcessState)

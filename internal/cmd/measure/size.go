@@ -428,14 +428,29 @@ import (
 // by the caller's ids and that capability, and holdsNetAdmin, its capget read) and nonetwork.go 3
 // (NoNetwork's doc of the maps). 11406 is 0.3% over v0.14.1's 11368.
 //
-// Raised by 859 to 12265, by measure, for the gate module, a module of its own: the steps go-shell,
+// Raised by 390 to 11796, by measure, for the tree a started program and a Rerun child lead, which
+// every end of theirs ends: tree_windows.go 168 (the Job Object that kills on close, its child started
+// suspended and put in it before its first thread runs, and kernel32's declarations, copied from
+// contain's), tree_unix.go 116 (the process group, its kill while the child is unreaped, and the
+// reaper that kills it when the test process dies), tree_linux.go 18 (Pdeathsig and the thread held
+// for it), tree_other.go 19, tree_darwin.go 7 and tree_notlinux.go 6 (none of that elsewhere),
+// start.go 42 (Start and its wait on the one thread, and Kill's and Start's docs of the tree),
+// rerun.go 20 (the tree around the child's start and wait, and Rerun's doc of it) and killat 6 fewer
+// (ownTree, which every start now does). 11796 is 3.4% over v0.14.2's 11406.
+//
+// Raised by 15 to 11811, by measure, for the Kill that meets the Job's close on Windows:
+// tree_windows.go 13 (the lock over the Job's handle, and end, which does nothing once it is closed)
+// and start.go 2 (Start's doc of the window on macOS before the reaper reads the group). 11811 is 3.6%
+// over v0.14.2's 11406.
+//
+// Raised by 859 to 12670, by measure, for the gate module, a module of its own: the steps go-shell,
 // go-run and go-console each kept a copy of, moved here as one, so each library's copy goes when it
 // takes gate. budget.go 383 (the budget step, Hold, the host's two spellings and hatch's arguments),
 // run.go 226 (Run, the kept streams and the child helpers), contract.go 119 (the contract step and
 // lost, in process where go-shell and go-console ran internal/contract/removed), size.go 64 (the
 // size step and lines), secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts
-// none. The root, contain and taskfile have not changed. 12265 is 7.5% over v0.14.2's 11406.
-const Ceiling = 12265
+// none. The root, contain and taskfile have not changed. 12670 is 11.1% over v0.14.2's 11406.
+const Ceiling = 12670
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
