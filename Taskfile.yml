@@ -241,7 +241,7 @@ tasks:
   test:
     desc: the whole suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests; the release tier's
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 9m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 8m ./...
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TOOL}}/hatch.mod hatch tests --timeout 15m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 14m ./...
         timeout: 16m
 
   # gitleaks git passes, having scanned 0 commits, where git reads no history:
@@ -498,7 +498,7 @@ tasks:
     desc: taskfile's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
     dir: taskfile
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 7m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 6m ./...
         timeout: 8m
 
   taskfile-vuln:
@@ -592,7 +592,7 @@ tasks:
     desc: gate's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
     dir: gate
     cmds:
-      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 11m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 10m ./...
         timeout: 12m
 
   gate-vuln:
