@@ -14,6 +14,8 @@
 // is one line, the toolchain and the counts: "go1.27.4: P packages and N identifiers read for 3
 // ports; D differ by system".
 //
+// It is built on package census and the go tool, and adds their run for the go on PATH with the
+// caller's toolchain switch, GOFLAGS, go env file and workspace shut out; the caller configures -C.
 // It is a report, not a gate: it holds the list to no file. A module that keeps decisions on the list
 // holds them itself, with census.Settled and census.Reaches.
 //

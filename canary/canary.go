@@ -44,7 +44,11 @@
 //     names, bytes and comments and the archive's comment, not the entries' extra fields or any
 //     bytes outside them, which Files reads raw.
 //
-// The package imports the standard library only.
+// It is built on io/fs's walk, archive/zip and the encoders of encoding/hex, encoding/base64, net/url
+// and unicode/utf16, and adds what a test would write by hand as a bytes.Contains of the literal token:
+// one check of each place for every planted value in every encoding at once, which never shows the
+// value. The test configures the names New plants, the values Own plants, the files Expect names, and
+// the places it hands Files, Zip, Reader, Bytes and Value. It imports the standard library only.
 package canary
 
 import (

@@ -13,8 +13,10 @@ import (
 )
 
 // progTree starts itself again as its child, with the word child, which waits; then prints its own
-// pid and its child's, and waits. The child has no stream of its parent's, so only an end that
-// reaches it ends it: what Start's or Rerun's end does to what a program started.
+// pid and its child's, and waits; with the word exit it returns once it has printed, leaving its child
+// running. The child has no stream of its parent's, so only an end that reaches it ends it: what
+// Start's or Rerun's end does to what a program started. With the word exit-holding it returns too,
+// and its child holds its stdout and stderr, so the program's Wait waits for the child as well.
 const progTree = `package main
 
 import (
@@ -35,19 +37,25 @@ func main() {
 		os.Exit(2)
 	}
 	c := exec.Command(self, "child")
+	if len(os.Args) > 1 && os.Args[1] == "exit-holding" {
+		c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	}
 	if err := c.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
 	fmt.Printf("%d %d\n", os.Getpid(), c.Process.Pid)
+	if len(os.Args) > 1 && (os.Args[1] == "exit" || os.Args[1] == "exit-holding") {
+		return
+	}
 	time.Sleep(time.Hour)
 }
 `
 
 // startTree starts progTree under ctx and returns it and its child's pid, once the child is up.
-func startTree(t *testing.T, ctx context.Context) (*Running, int) {
+func startTree(t *testing.T, ctx context.Context, args ...string) (*Running, int) {
 	t.Helper()
-	r, err := Build(plantProgram(t, progTree)).Start(ctx)
+	r, err := Build(plantProgram(t, progTree)).Start(ctx, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +135,43 @@ func TestKillEndsWhatTheProgramStarted(t *testing.T) {
 	res := r.Wait()
 	if left := survivors(t, child); len(left) > 0 {
 		t.Errorf("Kill ended the program (code %d), and its child, pid %d, still ran", res.Code, child)
+	}
+}
+
+// TestAProgramThatEndsByItselfEndsWhatItStarted: a started program that exits by itself, leaving the
+// child it started running, keeps its own code, and the child is gone too, read by its pid: the
+// program's group is killed as it exits on Linux and macOS, and its Job ends with its Wait on Windows.
+//
+// What it costs when this fails: a program under test that starts a worker and exits leaves the
+// worker running past the test and the test binary.
+func TestAProgramThatEndsByItselfEndsWhatItStarted(t *testing.T) {
+	t.Parallel()
+	r, child := startTree(t, bounded(t), "exit")
+	res := r.Wait()
+	if res.Code != 0 {
+		t.Errorf("the program that ended by itself has %+v, want code 0", res)
+	}
+	if left := survivors(t, child); len(left) > 0 {
+		t.Errorf("the program ended by itself (code %d), and its child, pid %d, still ran", res.Code, child)
+	}
+}
+
+// TestAProgramThatEndsByItselfEndsWhatItLeftHoldingItsStreams: a started program that exits by
+// itself, leaving a child that holds its stdout and stderr, keeps its code 0, so its Wait was not held
+// to its WaitDelay of 1 s, which would give code -1 and exec.ErrWaitDelay, and the child is gone too,
+// read by its pid: on each system the tree is ended as the program exits, before its Wait.
+//
+// What it costs when this fails: a program under test that starts a worker sharing its output and
+// exits has code -1 and a WaitDelay error on one system and code 0 on another.
+func TestAProgramThatEndsByItselfEndsWhatItLeftHoldingItsStreams(t *testing.T) {
+	t.Parallel()
+	r, child := startTree(t, bounded(t), "exit-holding")
+	res := r.Wait()
+	if res.Code != 0 {
+		t.Errorf("the program that ended by itself, its child holding its streams, has %+v, want code 0", res)
+	}
+	if left := survivors(t, child); len(left) > 0 {
+		t.Errorf("the program ended by itself (code %d), and its child holding its streams, pid %d, still ran", res.Code, child)
 	}
 }
 

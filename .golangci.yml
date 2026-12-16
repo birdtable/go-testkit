@@ -791,4 +791,10 @@ linters:
         linters: [forbidigo]
         text: "arch\\.ports\\.1, arch\\.ports\\.24:"
         source: "^\\s*host:\\s+runtime\\.GOOS \\+ \"-\" \\+ runtime\\.GOARCH,$"
+      # This repo, cli.errors.3: gate's Example, the README's quick start, writes to os.Stdout, the
+      # stream go test holds its // Output: against, so that its output is checked. This line.
+      - path: ^gate/example_test\.go$
+        linters: [forbidigo]
+        text: "cli\\.errors\\.3:"
+        source: "^\\s*out := os\\.Stdout // the stream an Example's Output is held against$"
 # slot overrides end

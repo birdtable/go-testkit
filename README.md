@@ -20,6 +20,7 @@ Go tests that can't see your home folder, your git settings or the tokens in you
 - Plant fake secrets and fail the test if one shows up in a file, a SQLite file, a zip, a log or a returned error, raw or encoded as hex, base64, URL escapes or UTF-16. The failure never prints the value.
 - Hold your tests, and every process they start, to loopback with `NoNetwork`. The system enforces it (the macOS sandbox, a Linux network namespace), and it's checked before any test runs.
 - Stand-in programs instead of shell scripts: they behave the same on every system and never outlive the test.
+- Start a program you built, or one installed on disk, as a process tree that ends with the test, at its timeout or before the test's deadline: nothing it started is left running.
 - Prove a parser's size cap at its exact edge, in bounded memory, for any format.
 - Catch leaked goroutines, leaked open files, and a blocked dial your code swallowed.
 - The root module uses the standard library only.
@@ -185,9 +186,17 @@ then fails with an error that names the address, and an `httptest` server still 
 | [`gate`](gate) | A module of its own. The steps a Taskfile.yml calls in place of shell: a tier's time budget, the promise index against the last tag, the code's size and the guard in front of a secrets scan. |
 
 `contain`, `taskfile` and `gate` are separate modules, so a test binary that only isolates links none
-of what they need. `contain` uses [libcap](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap)
-on Linux; `taskfile` uses [yaml](https://pkg.go.dev/go.yaml.in/yaml/v3) and [`mvdan.cc/sh`](https://pkg.go.dev/mvdan.cc/sh/v3).
-`gate` imports the standard library only.
+of what they need. The root module requires no other module. What each of the other three requires, and
+what for:
+
+- `contain`: `github.com/birdtable/go-testkit` v0.5.0, whose `Main` it is an option of, and
+  [libcap's `cap`](https://pkg.go.dev/kernel.org/pub/linux/libs/security/libcap/cap), on Linux, to drop
+  the tests' capabilities and set a capability on every thread.
+- `taskfile`: `github.com/birdtable/go-testkit` v0.5.0, for its own tests' `Main`;
+  [yaml](https://pkg.go.dev/go.yaml.in/yaml/v3) to read Taskfile.yml; and
+  [`mvdan.cc/sh`](https://pkg.go.dev/mvdan.cc/sh/v3) to parse its commands' shell.
+- `gate`: `github.com/birdtable/go-testkit` v0.14.0, for its own tests' `Main`. Its code imports the
+  standard library only.
 
 A few names say less than they do:
 

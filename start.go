@@ -8,8 +8,83 @@ import (
 	"os"
 	"os/exec" //nolint:depguard // testkit imports none of birdtable's libraries, so not the proc runner: a built program is started here, with its own deadline
 	"sync"
+	"testing"
 	"time"
 )
+
+// StartFor is Start bounded by the test t: the program and its tree end with t. It starts under
+// t.Context(), with a deadline at the earliest of timeout, when it is above zero, and t's deadline
+// less two graces, a grace being the larger of 100 ms and a twentieth of the time t has left, as Go's
+// own internal/testenv bounds a command; so the tree is ended, and the test can say so, before go
+// test's -timeout panics. When t has no deadline (a *testing.B, or -timeout 0) and timeout is zero,
+// StartFor refuses, as Start refuses a context with no deadline, and so it refuses a timeout below
+// zero: each fails t, starting nothing. Each end is Start's, of the whole tree: the context's,
+// at the deadline or as t ends, the program's own exit, and the death of the test process. t's
+// Cleanup sends the tree its kill and waits for the program, so by t's end each process of the tree
+// is sent its kill, whether the program was still running then or had ended by itself and left a
+// child; the system ends each soon after, within 2 s in testkit's own tests, so one may still be
+// ending, holding a file open, as Cleanup returns. A process that left the tree, by setsid or
+// setpgid, is not in it. A tree that could not be ended fails t, with the reason. A program still
+// running at t's end has code -1 from Wait, as a program its context ended. A start that fails fails t.
+func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *Running {
+	t.Helper()
+	td, ok := testDeadline(t)
+	at, err := startDeadline(time.Now(), td, ok, timeout)
+	if err != nil {
+		t.Fatalf("testkit: StartFor of %s: %v", b.key.pkg, err)
+	}
+	ctx, cancel := context.WithDeadline(t.Context(), at)
+	r, err := b.Start(ctx, args...)
+	if err != nil {
+		cancel()
+		t.Fatalf("%v", err)
+	}
+	t.Cleanup(func() {
+		defer cancel()
+		if err := r.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			// On Windows a Kill that meets a program just ending by itself fails: Wait still returns.
+			t.Logf("testkit: StartFor of %s: its kill at the test's end: %v", b.key.pkg, err)
+		}
+		r.Wait()
+		if err := r.treeErr; err != nil {
+			t.Errorf("testkit: StartFor of %s: its tree was not ended: %v", b.key.pkg, err)
+		}
+	})
+	return r
+}
+
+// testDeadline is t's deadline, which a *testing.T has from -timeout and a *testing.B and a
+// *testing.F do not.
+func testDeadline(t testing.TB) (time.Time, bool) {
+	t.Helper()
+	if d, ok := t.(interface{ Deadline() (time.Time, bool) }); ok {
+		return d.Deadline()
+	}
+	return time.Time{}, false
+}
+
+// startDeadline is when a StartFor's program is ended, from now, the test's deadline td where it has
+// one, and timeout, or why there is no such time.
+func startDeadline(now, td time.Time, hasTD bool, timeout time.Duration) (time.Time, error) {
+	const minGrace = 100 * time.Millisecond
+	if timeout < 0 {
+		return time.Time{}, fmt.Errorf("%w: the timeout %v is below zero", ErrRefused, timeout)
+	}
+	var at time.Time
+	if timeout > 0 {
+		at = now.Add(timeout)
+	}
+	if hasTD {
+		grace := max(minGrace, td.Sub(now)/20)
+		if end := td.Add(-2 * grace); at.IsZero() || end.Before(at) {
+			at = end
+		}
+	}
+	if at.IsZero() {
+		return time.Time{}, fmt.Errorf("%w: the test has no deadline and the timeout is zero, and a program is never left to run unbounded", ErrRefused)
+	}
+	return at, nil
+}
 
 // Running is a program a Binary started and has not yet been waited for to its end.
 // Its methods may be called from any goroutine, and Wait, Stdout and Stderr more than once.
@@ -21,18 +96,19 @@ type Running struct {
 	out, errb *stream
 	done      chan struct{}
 
-	mu     sync.Mutex
-	h      held
-	ended  bool
-	killed bool
-	res    Result
+	mu      sync.Mutex
+	h       held
+	ended   bool
+	killed  bool
+	res     Result
+	treeErr error // why the tree was not ended, set with res
 }
 
 // Start starts the binary with args, in the folder and the environment Run gives it, and gives a
 // handle on the running program, for a test that interrupts or kills it. ctx must have a deadline,
 // so no program is left to run unbounded: a ctx without one is refused with ErrRefused, and nothing
 // is started. When ctx ends first the program is killed, and its Wait has code -1 with the reason
-// last on Stderr. A build that failed, or Build's, X's or Env's refusal, is Start's error, as is a
+// last on Stderr. A build that failed, or Build's, Program's, X's or Env's refusal, is Start's error, as is a
 // start that failed.
 //
 // The program is the leader of a tree of its own: a process group on Linux and macOS, and a Job Object
@@ -43,8 +119,10 @@ type Running struct {
 // process's, closes. On macOS a test process that dies in the microseconds between the program's start
 // and the reaper's reading of its group leaves the group running; on Linux Pdeathsig ends the program
 // then. A process that leaves the group, by setsid or setpgid, is not in it. A program
-// that ends by itself is waited for and its group is not killed: then what it started outlives it on
-// Linux and macOS, and on Windows ends once its Wait has returned, when the Job's handle closes. On
+// that ends by itself ends its tree too, before its Wait, and keeps its own code, so a process it left
+// holding its streams holds no Wait: on Linux and macOS its group is killed as it exits, before it is
+// reaped, so its id is still the group's; on Windows its Job is ended as it exits, while the test
+// still holds a handle on it. On
 // every other system the program alone is killed. The program runs in a process group of its own on
 // Windows too, so Interrupt reaches it and its group alone. Its stdin is empty.
 func (b *Binary) Start(ctx context.Context, args ...string) (*Running, error) {
@@ -91,7 +169,7 @@ func (r *Running) run(started chan<- error) {
 		}
 	}
 	if err != nil {
-		started <- errors.Join(err, t.kill(r.cmd.Process), t.exited(), ignoreExit(r.cmd.Wait()), t.close())
+		started <- errors.Join(err, t.kill(r.cmd.Process), t.exited(true), ignoreExit(r.cmd.Wait()), t.close())
 		return
 	}
 	r.t = t
@@ -112,7 +190,7 @@ func ignoreExit(err error) error {
 // reach io.EOF; then, under mu, it marks the program ended, so no signal is sent after, lets its hold
 // go and writes its Result.
 func (r *Running) wait() {
-	exitErr := r.t.exited()
+	exitErr := r.t.exited(true)
 	err := r.cmd.Wait()
 	closeErr := r.t.close()
 	r.out.close()
@@ -137,6 +215,7 @@ func (r *Running) wait() {
 		res.Stderr += fmt.Sprintf("\ntestkit: letting go of %s's hold: %v", r.pkg, err)
 	}
 	if err := errors.Join(exitErr, closeErr); err != nil {
+		r.treeErr = err
 		res.Stderr += fmt.Sprintf("\ntestkit: ending %s's tree: %v", r.pkg, err)
 	}
 	r.res = res

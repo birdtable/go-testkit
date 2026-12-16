@@ -12,6 +12,7 @@ import (
 	"os/exec" //nolint:depguard // testkit imports none of birdtable's libraries, so not the proc runner: a built program is started here, with its own deadline
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,6 +49,7 @@ type Binary struct {
 	dir        string            // the folder Dir gave its runs; empty is the test process's own
 	env        []string          // each NAME=value Env added, laid over the clean environment in order
 	badEnv     error             // why Env refused an entry; kept by every copy, and such a Binary runs nothing
+	program    string            // the path Program gave, of a program on disk that is never built; empty for a build
 }
 
 // Build makes a Binary for the package pkg, an import path or a folder as `go build` takes one. A
@@ -67,17 +69,45 @@ func Build(pkg string, opts ...Option) *Binary {
 	return &Binary{key: buildKey{pkg: resolve(pkg)}, opts: opts}
 }
 
+// Program makes a Binary for a program already on disk at path, an installed copy, as a release archive
+// or a package manager puts one there. It is never built: Run, RunInput, Start, StartFor and Install
+// run or copy the file at path as it is, and Path is path. path is absolute: a relative one, which
+// exec would look up on PATH or read from Dir's folder, is refused, and so is a path holding a NUL;
+// such a Binary, and every copy made from it, runs nothing: Path is empty, Run gives code -1 with the
+// reason on Stderr, and Start's error is an ErrRefused. opts change the environment a run sees, as
+// Build's do, and an option only Main acts on is refused as Build refuses it. X and Trimpath, which
+// change a build, give a copy that is refused the same way. Dir and Env work as for a build.
+func Program(path string, opts ...Option) *Binary {
+	b := &Binary{key: buildKey{pkg: path}, opts: opts, program: path}
+	if strings.IndexByte(path, 0) >= 0 || !filepath.IsAbs(path) {
+		b.refusedPkg = fmt.Errorf("%w: Program refuses %q: it is no absolute path, and a program is never looked up on PATH or read from a run's folder", ErrRefused, path)
+		b.key.pkg = strconv.Quote(path) // as each message names it, with no NUL or control character raw
+	} else if err := mainOnly("Program", opts); err != nil {
+		b.refusedPkg = fmt.Errorf("testkit: %w", err)
+	}
+	return b
+}
+
+// notBuilt is the refusal of a copy of a Program that the build flag flag would change.
+func notBuilt(b *Binary, flag string) error {
+	return fmt.Errorf("%w: %s of %s: a Program is never built, so no build flag reaches it", ErrRefused, flag, b.key.pkg)
+}
+
 // X is a copy of b built with the linker flag -X name=value, which sets the string variable name to
 // value in the program, as in X("main.version", "1.2.3"). name is what the linker reads: an import
 // path, a dot and the variable. value is any string, empty or holding spaces and = included. Each X
 // adds one -X, and a second X of the same name replaces the first; X writes the word go build hands
 // the linker, so nothing parses a flag string. A name of any other form is refused, and so is a value
-// with white space and both quotes, which no -ldflags word can hold: the Binary never runs go, Path
+// with white space and both quotes, which no -ldflags word can hold, and so is any X of a Program: the Binary never runs go, Path
 // is empty, Run gives code -1 with the reason on Stderr, and every copy made from it is refused too.
 // b itself is unchanged.
 func (b *Binary) X(name, value string) *Binary {
 	c := b.clone()
 	if c.refused != nil {
+		return c
+	}
+	if c.program != "" {
+		c.refused = notBuilt(b, "X")
 		return c
 	}
 	if c.vars == nil {
@@ -89,9 +119,12 @@ func (b *Binary) X(name, value string) *Binary {
 }
 
 // Trimpath is a copy of b built with -trimpath, so the binary holds no file system path of the
-// build. b itself is unchanged.
+// build. b itself is unchanged. A copy of a Program is refused, as X's is.
 func (b *Binary) Trimpath() *Binary {
 	c := b.clone()
+	if c.program != "" && c.refused == nil {
+		c.refused = notBuilt(b, "Trimpath")
+	}
 	c.key.trimpath = true
 	return c
 }
@@ -251,6 +284,9 @@ func (bt *built) resolve() (string, error) {
 func (b *Binary) resolve() (string, error) {
 	if err := cmp.Or(b.refusedPkg, b.refused); err != nil {
 		return "", err
+	}
+	if b.program != "" {
+		return b.program, nil
 	}
 	return buildOf(b.key).resolve()
 }

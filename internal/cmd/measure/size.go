@@ -450,7 +450,19 @@ import (
 // lost, in process where go-shell and go-console ran internal/contract/removed), size.go 64 (the
 // size step and lines), secrets.go 37 and doc.go 30; gate/internal/config, under internal/, counts
 // none. The root, contain and taskfile have not changed. 12670 is 11.1% over v0.14.2's 11406.
-const Ceiling = 12670
+//
+// Raised by 12 to 12682, by measure, for doc lines alone: canary (4), sizecap (2), census (1),
+// cmd/census (2) and gate (3) each say what they are built on, what they add and what the caller
+// configures. 12682 is 11.2% over v0.14.2's 11406.
+//
+// Raised by 152 to 12834, by measure, for a program on disk started as a tree that ends with its test:
+// start.go 79 (StartFor, its end from the timeout and the test's deadline, its cleanup's failure when
+// the tree was not ended, and their doc, and Start's doc of the tree a program that ends by itself
+// ends), binary.go 36 (Program, its refusals, X's and Trimpath's of a Program, and resolve's path),
+// tree_unix.go 11 (the group's kill as a Start child exits, while it is unreaped) and tree_windows.go
+// 26 (the handle on the child, held so its Job is ended as it exits, before its Wait). 12834 is 1.2%
+// over v0.15.0's 12682.
+const Ceiling = 12834
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
