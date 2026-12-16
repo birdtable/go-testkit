@@ -26,5 +26,8 @@
 // scan none. Command, Tool, Git, Together and Report are the helpers a repository's own steps run
 // children with.
 //
-// Experimental: before v1 any name may change.
+// It is built on os/exec, the go tool, git and hatch (Budget's, from tools/hatch.mod), and adds one
+// copy of the steps each library kept in shell or a command of its own, one meaning per exit. The
+// repository configures the steps it hands Run, their arguments and the files they read: budgets.yaml,
+// api/contract.txt and its break files. Experimental: before v1 any name may change.
 package gate

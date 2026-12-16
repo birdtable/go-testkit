@@ -12,7 +12,7 @@ machine. [Task](https://taskfile.dev) runs them:
 
 ```bash
 git clone https://github.com/birdtable/go-testkit && cd go-testkit
-go tool -modfile=tools/task.mod task hooks      # once per clone: git runs hooks/pre-push
+go tool -modfile=tools/task.mod task hooks      # maintainers only, once per clone: git runs hooks/pre-push
 go tool -modfile=tools/task.mod task pre-push   # what a push runs: hatch leak, and no test
 go tool -modfile=tools/task.mod task ci         # what CI runs beside go test and govulncheck
 go tool -modfile=tools/task.mod task release    # what a release runs: the whole suite, shuffled
@@ -20,17 +20,18 @@ go tool -modfile=tools/task.mod task release    # what a release runs: the whole
 
 What runs where:
 
-- **A push** runs `hooks/pre-push`, which is `hatch leak` (pinned in `tools/hatch.mod`) and nothing
-  else: a change under `hooks/` is refused unless `HATCH_ALLOW_HOOKS=1` is set, what the push adds is
-  read for home paths, emails, session links and private names (the list `GRAGAS_NAMES_FILE` names; a
-  push without it is refused), gitleaks reads its commits, and `go build` and `go vet` run on the
-  packages it changes. It runs no test, race, vulnerability or lint step. A clone with no such list
-  leaves `task hooks` out: CI reads every pull request the same.
+- **A push** runs `hooks/pre-push` in a maintainer's clone, which is `hatch leak` (pinned in
+  `tools/hatch.mod`) and nothing else: it refuses a change under `hooks/` that the maintainer has not
+  allowed, reads what the push adds for home paths, emails, session links and the maintainers' private
+  names, and refuses the push where that list of names is not on the machine; gitleaks reads its
+  commits, and `go build` and `go vet` run on the packages it changes. It runs no test, race,
+  vulnerability or lint step. As a contributor, leave `task hooks` out and push as you would to any
+  repository: CI reads every pull request the same.
 - **CI** (`.github/workflows/test.yml`) runs on every pull request. It calls the shared `go-lib.yml`
   of birdtable/ci, which runs go test with the race detector, shuffled, with no skip, in each of the
   four modules, on Linux and Windows (amd64 and arm64) and macOS (Windows on arm64 has no race
   detector), with go vet, golangci-lint, govulncheck for linux and the dependency, docs and workflow
-  checks. Its own jobs run govulncheck for darwin and windows, the gragas rulebook's measure, and
+  checks. Its own jobs run govulncheck for darwin and windows, a check of the code and its history against the project's own coding rules, and
   `task ci` on Linux and Windows, whose members set `GOOS` for each system themselves: gofmt, vet and
   build for every system with aix, illumos and solaris, golangci-lint, actionlint, the module graph,
   the API gate, the size ceiling, gitleaks over the history, go mod verify and tidy, the licences,

@@ -44,6 +44,12 @@ size:
     - cmd: go -C tools/gate run . -top {{.ROOT_DIR}} size 9000
 ```
 
+It is built on `os/exec`, the go tool, git, and hatch, which `Budget` runs from the repository's
+`tools/hatch.mod`, and adds one copy, made and proved once, of the steps each library kept in shell or
+in a command of its own, with one meaning for each exit. The repository configures the steps it hands
+`Run` and their arguments (`Budget`'s fields, the paths `Size` leaves out, the ceiling its Taskfile.yml
+gives `size`) and the files the steps read: `budgets.yaml`, and `api/contract.txt` with its break files.
+
 ## What a step's exit says
 
 - 0: the step holds.

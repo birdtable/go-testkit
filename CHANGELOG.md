@@ -23,13 +23,14 @@ No name in the root is added, removed or moved, and no signature changes since v
 
 Eight promises are new: one for each end of the tree, one for the reaper, one for Linux's Pdeathsig, one for a `Kill` on Windows that meets its Job's close, and two for `RerunViaPeaks` on Linux, its own peak and a child that gives no report. go.mod is unchanged, and the root's go.mod still requires nothing. `fake` and the root still import the standard library only. contain and taskfile have not changed since contain/v0.1.5 and taskfile/v0.1.4, so neither takes a tag.
 
-The tagged tree is 12,670 non-test Go lines outside `internal/` (`task size`), at its ceiling of 12,670. gate's 859 lines are new. The root, contain and taskfile are 11,811, up 405 from v0.14.2's 11,406 (3.6%). By file:
+The tagged tree is 12,682 non-test Go lines outside `internal/` (`task size`), at its ceiling of 12,682, up 1,276 from v0.14.2's 11,406 (11.2%). gate's 862 lines are new. The root, contain and taskfile are 11,820, up 414 (3.6%). By file:
 - 181 in `tree_windows.go`: the Job Object, the child started suspended and put in it before its first thread runs, the lock over its handle, and kernel32's declarations, copied from contain's.
 - 116 in `tree_unix.go`: the process group, its kill while the child is unreaped, and the reaper.
 - 18 in `tree_linux.go`: Pdeathsig and the thread held for it.
 - 19 in `tree_other.go`, 7 in `tree_darwin.go` and 6 in `tree_notlinux.go`.
 - 44 in `start.go`: Start's wait on one thread, and the docs of the tree.
 - 22 in `rerun.go`: the tree around the child, and the report `RerunViaPeaks` reads.
+- 9 in the docs of `canary`, `sizecap`, `census` and `cmd/census`: what each is built on, adds and leaves the caller to configure.
 - 6 fewer in killat, whose group setup every start now does, and 2 fewer in `peak_linux.go`.
 
 ### Added

@@ -23,8 +23,9 @@
 // [Census.Settled] and [Census.Reaches] are for a caller that keeps its own decisions on the list: what
 // a name it accepts settles, and whether a name the reach passes through differs.
 //
-// It reaches no disk and starts no program: the caller hands in the go tool and the GOROOT's files.
-// cmd/census is the command that does so for the go on PATH and prints [Census.TSV].
+// It is built on go tool dist list, go list, go/parser and go/ast, and adds the list none of them gives.
+// It reaches no disk and starts no program: the caller configures the go tool and the GOROOT's files
+// it hands [Take]. cmd/census is the command that does so for the go on PATH and prints [Census.TSV].
 package census
 
 import (

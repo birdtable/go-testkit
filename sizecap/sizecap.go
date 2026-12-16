@@ -18,7 +18,9 @@
 // safe default: a parser that refuses spaces before its cap fails the side at the cap, never passes
 // it. Such a parser wants Fill, which gives each side's input from the caller's own reader.
 //
-// The package imports the standard library only.
+// It is built on io.Reader, all a capped parse takes, and adds the test of both sides of the cap's
+// edge, the bytes read counted, in bounded memory. The caller configures the cap, the error above it,
+// the parse and, with Fill, the input's bytes. It imports the standard library only.
 package sizecap
 
 import (
