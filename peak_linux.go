@@ -43,13 +43,11 @@ func peakFile(start, args []string) (string, bool) {
 	return file, child && named
 }
 
-// askPeak makes the file a child of RerunPeaks reports its own peak into, in a folder of its own, and
-// gives the child's environment entry naming it, the read of the report, and the folder's removal. A
-// child behind a wrapper is asked for nothing: RerunViaPeaks counts what the wrapper's wait counts.
-func askPeak(via []string) (entry string, read func() (int64, error), done func(), err error) {
-	if via != nil {
-		return "", nil, func() {}, nil
-	}
+// askPeak makes the file a child of RerunPeaks or RerunViaPeaks reports its own peak into, in a folder
+// of its own, and gives the child's environment entry naming it, the read of the report, and the
+// folder's removal. A child behind a wrapper is asked as one with none is: the wrapper's wait carries
+// this process's peak through its exec as the child's does, so it is never read.
+func askPeak() (entry string, read func() (int64, error), done func(), err error) {
 	dir, err := os.MkdirTemp("", "testkit-peak-")
 	if err != nil {
 		return "", nil, func() {}, fmt.Errorf("%w: no file for the child's peak resident set size could be made: %w", errors.ErrUnsupported, err)

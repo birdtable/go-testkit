@@ -26,12 +26,12 @@ permissions:
   actions: read
 jobs:
   proof:
-    uses: birdtable/ci/.github/workflows/go-release-proof.yml@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@bcdcb22c6cd3577025786fb11725e303583b5bc1 # main
     with:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
       os-proof: 'off'
-      modules: '[".", "contain", "taskfile"]'
+      modules: '[".", "contain", "taskfile", "gate"]'
       build-targets: '["aix/ppc64", "darwin/amd64", "darwin/arm64", "illumos/amd64", "linux/amd64", "linux/arm64", "linux/mips64le", "solaris/amd64", "windows/amd64", "windows/arm64"]'
       api: 'false'
       prepare: .github/ci/prepare.sh

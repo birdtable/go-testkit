@@ -3,7 +3,7 @@
 package testkit
 
 // askPeak asks the child for nothing outside Linux: the peak is read from the system, by holdPeak.
-func askPeak([]string) (entry string, read func() (int64, error), done func(), err error) {
+func askPeak() (entry string, read func() (int64, error), done func(), err error) {
 	return "", nil, func() {}, nil
 }
 

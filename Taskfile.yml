@@ -5,7 +5,7 @@ version: "3"
 # (deps:), each member with a timeout: on its cmds line, never under a minute
 # and at least three times the member's measured time, so a first run that builds the
 # pinned tool fits too. A member waits only for one it needs; none of these needs
-# another, so none waits. The commit and release tiers' budget step is gate/budget.sh, which has
+# another, so none waits. The commit and release tiers' budget step is tiers/budget.sh, which has
 # hatch budget hold each to its elapsed seconds in budgets.yaml. hatch is pinned in tools/hatch.mod
 # and called through go tool, as test calls hatch tests. The tiers are go-proc's, which
 # testkit's code came from. The push tier is hatch leak alone, with no test and no budget:
@@ -27,12 +27,12 @@ env:
 
 vars:
   TOOL: go tool -modfile=tools
-  # TASKFILE_TOOL is TOOL for the taskfile members, which run in taskfile/, one folder below tools/.
+  # TASKFILE_TOOL is TOOL for the taskfile and gate members, which run in taskfile/ and gate/, one folder below tools/.
   TASKFILE_TOOL: go tool -modfile=../tools
   GORACE_TESTS: '${GORACE:+$GORACE }atexit_sleep_ms=0'
   # RACE is -race on the systems Go has a race detector for, as go env names this one, and empty on
   # the others: the list is Go's own, internal/platform's RaceDetectorSupported in go1.27. There test,
-  # contain-test and taskfile-test run the same tests without -race. windows/arm64, a CI runner, is one
+  # contain-test, taskfile-test and gate-test run the same tests without -race. windows/arm64, a CI runner, is one
   # of them.
   RACE:
     sh: |
@@ -125,7 +125,8 @@ tasks:
   # lint holds the root and the module taskfile, each for the three systems and MORE_SYSTEMS, all at once:
   # taskfile's lints ran one after another in a member of their own, which made it the tier's
   # longest member but the tests. The lint is built once, for this host, as go tool with
-  # GOOS set would build it for that system; taskfile/ finds the root's .golangci.yml above it.
+  # GOOS set would build it for that system; taskfile/ finds the root's .golangci.yml above it. gate's
+  # lints are gate-lint, a member of their own: in lint they put the Windows arm64 job past its 10 minutes.
   lint:
     desc: golangci-lint of the root and taskfile, for each of the three systems and MORE_SYSTEMS, run together
     cmds:
@@ -203,7 +204,7 @@ tasks:
 
   # api is the API gate of the root module, cmd/apigate's: the systems alike, the breaks since the last
   # tag and the marks, as a library runs it. It runs in task ci and the
-  # release tier, as contain-api and taskfile-api do.
+  # release tier, as contain-api, taskfile-api and gate-api do.
   api:
     desc: the root's three systems differ as api/systems.txt says, the breaks since the last tag are api/breaks/<version>.txt's, and api/marks.txt names what is there
     cmds:
@@ -523,24 +524,116 @@ tasks:
       - cmd: go run ./cmd/apigate -dir taskfile
         timeout: 2m
 
-  # Each tier's budget step is gate/budget.sh, its tier and step set here in literal words, as its
+  # The gate members are the taskfile members for the module gate, run in gate/: the steps a library's
+  # tools/gate hands gate.Main. gate requires the root at a tag (its tests call testkit's Main), and
+  # imports nothing of it, so a member needs no workspace file. Its budget tests run hatch from the
+  # root's tools/hatch.mod, one folder up, as a library's tools/gate runs it from that library's top.
+  # gate-lint is lint's loop for gate alone, a member of its own so that CI can run it in a job of its
+  # own (ci-lint-more); gate/ finds the root's .golangci.yml above it.
+  gate-lint:
+    desc: golangci-lint of gate for each of the three systems and MORE_SYSTEMS, run together, with the root's configuration
+    dir: gate
+    cmds:
+      - cmd: |
+          bin=$(cd .. && CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint) || exit 1
+          pids=""
+          for os in linux darwin windows; do
+            CGO_ENABLED=0 GOOS=$os "$bin" run --allow-parallel-runners ./... &
+            pids="$pids $!"
+          done
+          for p in {{.MORE_SYSTEMS}}; do
+            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} "$bin" run --allow-parallel-runners ./... &
+            pids="$pids $!"
+          done
+          bad=0
+          for p in $pids; do wait "$p" || bad=1; done
+          exit $bad
+        timeout: 10m
+
+  gate-vet:
+    desc: go vet of gate for each system, MORE_SYSTEMS too, and linux/mips64le
+    dir: gate
+    cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go vet ./...
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go vet ./...
+        timeout: 5m
+      - cmd: CGO_ENABLED=0 GOOS=linux GOARCH=mips64le go vet ./...
+        if: '{{ne .CROSS "main"}}'
+        timeout: 5m
+
+  gate-build:
+    desc: go build of gate for each system, MORE_SYSTEMS too
+    dir: gate
+    cmds:
+      - for: { matrix: { OS: [linux, darwin, windows], ARCH: [amd64, arm64] } }
+        if: '{{ne .CROSS "more"}}'
+        cmd: CGO_ENABLED=0 GOOS={{.ITEM.OS}} GOARCH={{.ITEM.ARCH}} go build ./...
+        timeout: 5m
+      - for: { var: MORE_SYSTEMS, split: ' ' }
+        if: '{{ne .CROSS "main"}}'
+        cmd: CGO_ENABLED=0 GOOS={{dir .ITEM}} GOARCH={{base .ITEM}} go build ./...
+        timeout: 5m
+
+  gate-test:
+    desc: gate's suite with the race detector where Go has one (RACE), shuffled, and no skip, judged by hatch tests
+    dir: gate
+    cmds:
+      - cmd: GORACE="{{.GORACE_TESTS}}" CGO_ENABLED=1 {{.TASKFILE_TOOL}}/hatch.mod hatch tests --timeout 4m --red-when failed,none-ran,any-skipped --green-word passed --red-word failed -count=1 {{.RACE}} -shuffle=on -timeout 3m ./...
+        timeout: 5m
+
+  gate-vuln:
+    desc: govulncheck over gate and what it takes
+    dir: gate
+    cmds:
+      - cmd: '{{.TASKFILE_TOOL}}/govulncheck.mod govulncheck ./...'
+        timeout: 10m
+
+  gate-verify:
+    desc: go mod verify of gate, and go mod tidy would change nothing
+    dir: gate
+    cmds:
+      - cmd: go mod verify
+        timeout: 2m
+      - cmd: go mod tidy -diff
+        timeout: 2m
+
+  gate-licenses:
+    desc: every module gate takes is under a licence we may ship
+    dir: gate
+    cmds:
+      - cmd: '{{.TASKFILE_TOOL}}/go-licenses.mod go-licenses check ./... --allowed_licenses=BSD-2-Clause,BSD-3-Clause,MIT,Apache-2.0,ISC'
+        timeout: 10m
+
+  # gate-api is taskfile-api for gate: its tags are gate/v*.
+  gate-api:
+    desc: the API gate of gate, cmd/apigate's, from gate/api/
+    cmds:
+      - cmd: go run ./cmd/apigate -dir gate
+        timeout: 2m
+
+  # Each tier's budget step is tiers/budget.sh, its tier and step set here in literal words, as its
   # comment says why: no start, load or tier rides a Task var, which the caller's environment would
   # set over the tier's own. pre-commit and release start and end with it, and keep the start per
   # run, so two runs of one tier each time themselves.
   pre-commit:
     desc: the tier a commit runs
     cmds:
-      - cmd: tier=pre-commit; step=start; . ./gate/budget.sh
+      - cmd: tier=pre-commit; step=start; . ./tiers/budget.sh
         silent: true
         timeout: 1m
       - task: pre-commit-members
-      - cmd: tier=pre-commit; step=end; . ./gate/budget.sh
+      - cmd: tier=pre-commit; step=end; . ./tiers/budget.sh
         silent: true
         timeout: 2m
 
   pre-commit-members:
     internal: true
-    deps: [fmt, vet, lint, workflows, secrets-staged, graph, size, example, taskfile-check]
+    deps: [fmt, vet, lint, workflows, secrets-staged, graph, size, example, taskfile-check, gate-lint]
 
   # The push tier is the leak tier, hatch leak of tools/hatch.mod, as hooks/pre-push runs it: what
   # leaves, and no test. Run here, outside the hook, it reads HEAD against its merge base with
@@ -564,15 +657,22 @@ tasks:
     desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
     deps: [ci-lint, ci-rest, ci-cross, ci-more]
 
-  # ci's four parts, which CI runs as four jobs on Windows, where one is over the time budget: ci-lint holds
+  # ci's four parts, which CI runs as jobs on Windows, where one is over the time budget: ci-lint holds
   # golangci-lint's members; ci-cross the vet and build members for linux, darwin and windows (CROSS=main);
   # ci-more those members for MORE_SYSTEMS and linux/mips64le (CROSS=more); ci-rest the others. They have no
-  # desc, so task --list leaves them out. A new member of ci goes into one of the four.
+  # desc, so task --list leaves them out. A new member of ci goes into one of the four. ci-lint is two
+  # jobs, ci-lint-root and ci-lint-more: as one, the Windows arm64 job ran past its 10 minutes.
   ci-lint:
-    deps: [lint, contain-lint]
+    deps: [ci-lint-root, ci-lint-more]
+
+  ci-lint-root:
+    deps: [lint]
+
+  ci-lint-more:
+    deps: [contain-lint, gate-lint]
 
   ci-rest:
-    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api, gate-verify, gate-licenses, gate-api]
 
   ci-cross:
     deps:
@@ -582,6 +682,8 @@ tasks:
       - {task: contain-build, vars: {CROSS: main}}
       - {task: taskfile-vet, vars: {CROSS: main}}
       - {task: taskfile-build, vars: {CROSS: main}}
+      - {task: gate-vet, vars: {CROSS: main}}
+      - {task: gate-build, vars: {CROSS: main}}
 
   ci-more:
     deps:
@@ -591,67 +693,78 @@ tasks:
       - {task: contain-build, vars: {CROSS: more}}
       - {task: taskfile-vet, vars: {CROSS: more}}
       - {task: taskfile-build, vars: {CROSS: more}}
+      - {task: gate-vet, vars: {CROSS: more}}
+      - {task: gate-build, vars: {CROSS: more}}
 
   # The release tier: every check, the whole suite included, with vuln and verify every time.
   release:
     desc: the tier a release runs
     cmds:
-      - cmd: tier=release; step=start; . ./gate/budget.sh
+      - cmd: tier=release; step=start; . ./tiers/budget.sh
         silent: true
         timeout: 1m
       - task: release-members
-      - cmd: tier=release; step=end; . ./gate/budget.sh
+      - cmd: tier=release; step=end; . ./tiers/budget.sh
         silent: true
         timeout: 2m
 
   release-members:
     internal: true
-    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api]
+    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api, gate-vet, gate-build, gate-lint, gate-test, gate-vuln, gate-verify, gate-licenses, gate-api]
 
-  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks, which
+  # gives each job the task runner tools.lock pins: each runs its part of ci, or the release tier, three
+  # members at a time. TOOLS are the pinned tools two of its members run at once, and LINT says whether
+  # golangci-lint is one: ci-members builds each first, one at a time, since two go tool -n runs of one
+  # tool that is not built yet race, and the loser is handed "DO NOT USE - invalid binary cache entry".
   ci-checks:
-    desc: 'the checks job on Linux: warm the caches, then task ci'
+    desc: 'the checks job on Linux: task ci'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci}
+      - task: ci-members
+        vars: {JOB: ci, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
 
   ci-checks-lint:
-    desc: 'the lint half of the checks job on Windows: warm the caches, then task ci-lint'
+    desc: 'the lint of the root and taskfile in the checks job on Windows: task ci-lint-root'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-lint}
+      - task: ci-members
+        vars: {JOB: ci-lint-root, TOOLS: '', LINT: 'true'}
+
+  ci-checks-lint-more:
+    desc: 'the lint of contain and gate in the checks job on Windows: task ci-lint-more'
+    cmds:
+      - task: ci-members
+        vars: {JOB: ci-lint-more, TOOLS: '', LINT: 'true'}
 
   ci-checks-rest:
-    desc: 'the checks job on Windows but its lint and cross-system members: warm the caches, then task ci-rest'
+    desc: 'the checks job on Windows but its lint and cross-system members: task ci-rest'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-rest}
+      - task: ci-members
+        vars: {JOB: ci-rest, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'false'}
 
   ci-checks-cross:
-    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: warm the caches, then task ci-cross'
+    desc: 'the vet and build members of the checks job on Windows for linux, darwin and windows: task ci-cross'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-cross}
+      - task: ci-members
+        vars: {JOB: ci-cross, TOOLS: '', LINT: 'false'}
 
   ci-checks-more:
-    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: warm the caches, then task ci-more'
+    desc: 'the vet and build members of the checks job on Windows for MORE_SYSTEMS and linux/mips64le: task ci-more'
     cmds:
-      - task: ci-warm
-        vars: {JOB: ci-more}
+      - task: ci-members
+        vars: {JOB: ci-more, TOOLS: '', LINT: 'false'}
 
   ci-release:
-    desc: 'the release tier on a hosted runner: warm the caches, then task release three members at a time'
+    desc: 'the release tier on a hosted runner: task release, three members at a time'
     cmds:
-      - task: ci-warm
-        vars: {JOB: release}
+      - task: ci-members
+        vars: {JOB: release, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
 
-  ci-warm:
+  ci-members:
     internal: true
     cmds:
-      - bash .github/ci/ci-warm.sh {{.JOB}}
+      - for: { var: TOOLS, split: ' ' }
+        if: '{{ne .ITEM ""}}'
+        cmd: go tool -modfile=tools/{{.ITEM}}.mod -n {{.ITEM}}
+      - cmd: CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint
+        if: '{{eq .LINT "true"}}'
       - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
-
-  ci-lint-counts:
-    desc: 'every lint finding of the whole tree, counted by linter for each system; findings do not fail it'
-    cmds:
-      - bash .github/ci/ci-lint-counts.sh
