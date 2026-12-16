@@ -61,14 +61,18 @@ type threadEntry struct {
 
 // tree is a started child's Job Object, of its own, which kills every process in it when its last
 // handle closes. Only the test process holds the handle: it is not inherited, so the Job ends the
-// child and all it started when the test process closes it, after Wait, or dies. The child is started
+// child and all it started when the test process closes it, after Wait, or dies; a Start child's own
+// exit ends the Job too, before its Wait. The child is started
 // suspended and put in the Job before its first thread runs, so nothing it starts is outside it. mu
 // holds job: close runs after Wait and outside Running's lock, so a Kill may meet it, and once job
 // is closed it is 0, which no end reads as a handle, since Windows gives a closed handle's value to
-// the next one opened.
+// the next one opened. proc is the test's own handle on the child, held from started to exited or
+// close, so the child's id is not another's while it is held: exited waits on it to end the Job as
+// the child exits, before its Wait.
 type tree struct {
-	mu  sync.Mutex
-	job syscall.Handle
+	mu   sync.Mutex
+	job  syscall.Handle
+	proc syscall.Handle
 }
 
 // newTree makes a new Job for cmd's child, killed by its context's end, and has the child start
@@ -91,16 +95,18 @@ func newTree(cmd *exec.Cmd) (*tree, error) { //nolint:forbidigo // cli.process.1
 	return t, nil
 }
 
-// started puts the suspended child in the Job, then lets its thread run.
+// started puts the suspended child in the Job, keeping the handle it opened for that as proc, then
+// lets its thread run. The child is suspended and os.Process holds it, so the id opened is the child's.
 func (t *tree) started(p *os.Process) error {
 	pid := uint32(p.Pid) //nolint:gosec // a process id on Windows is a DWORD, so it fits
-	h, err := syscall.OpenProcess(processSetQuota|processTerminate, false, pid)
+	h, err := syscall.OpenProcess(processSetQuota|processTerminate|syscall.SYNCHRONIZE, false, pid)
 	if err != nil {
 		return fmt.Errorf("opening process %d for its Job: %w", pid, err)
 	}
-	ok, _, err := assignToJobObject.Call(uintptr(t.job), uintptr(h))
-	_ = syscall.CloseHandle(h) //nolint:errcheck // the handle to the child, no longer needed
-	if ok == 0 {
+	t.mu.Lock()
+	t.proc = h
+	t.mu.Unlock()
+	if ok, _, err := assignToJobObject.Call(uintptr(t.job), uintptr(h)); ok == 0 {
 		return fmt.Errorf("putting process %d in its Job Object: %w", pid, err)
 	}
 	return resume(pid)
@@ -162,21 +168,40 @@ func (t *tree) kill(p *os.Process) error {
 	return t.end()
 }
 
-// exited is nothing on Windows: the Job's handle holds no id another process may take, and what the
-// child left in its Job ends at close, once the child's Wait has returned.
-func (*tree) exited(bool) error { return nil }
+// exited, with endLeft, waits on proc until the child has exited, then ends the Job, so what the
+// child left in it ends before the child's Wait, as its group does on Linux and macOS, and a process
+// it left holding its streams holds no Wait. Without endLeft it does nothing, and what the child left
+// runs until close. A Job with no process left gives no error.
+func (t *tree) exited(endLeft bool) error {
+	t.mu.Lock()
+	h := t.proc
+	t.mu.Unlock()
+	if !endLeft || h == 0 {
+		return nil
+	}
+	if ev, err := syscall.WaitForSingleObject(h, syscall.INFINITE); ev != syscall.WAIT_OBJECT_0 {
+		return fmt.Errorf("waiting for the child to exit: event %#x: %w", ev, err)
+	}
+	return t.end()
+}
 
-// close closes the Job's handle, the last, which ends what is still in it.
+// close closes the handle on the child and then the Job's, the last, which ends what is still in it.
 func (t *tree) close() error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	var err error
+	if t.proc != 0 {
+		if cerr := syscall.CloseHandle(t.proc); cerr != nil {
+			err = fmt.Errorf("closing the handle on the child: %w", cerr)
+		}
+		t.proc = 0
+	}
 	if t.job == 0 {
-		return nil
+		return err
 	}
-	err := syscall.CloseHandle(t.job)
+	if cerr := syscall.CloseHandle(t.job); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("closing the Job Object: %w", cerr))
+	}
 	t.job = 0
-	if err != nil {
-		return fmt.Errorf("closing the Job Object: %w", err)
-	}
-	return nil
+	return err
 }

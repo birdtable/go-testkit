@@ -20,10 +20,12 @@ import (
 // StartFor refuses, as Start refuses a context with no deadline, and so it refuses a timeout below
 // zero: each fails t, starting nothing. Each end is Start's, of the whole tree: the context's,
 // at the deadline or as t ends, the program's own exit, and the death of the test process. t's
-// Cleanup kills the tree and waits for the program, so no process of the tree runs once t has ended,
-// whether the program was still running then or had ended by itself and left a child; a process that
-// left the tree, by setsid or setpgid, is not in it. A program still running at t's end has code -1
-// from Wait, as a program its context ended. A start that fails fails t.
+// Cleanup sends the tree its kill and waits for the program, so by t's end each process of the tree
+// is sent its kill, whether the program was still running then or had ended by itself and left a
+// child; the system ends each soon after, within 2 s in testkit's own tests, so one may still be
+// ending, holding a file open, as Cleanup returns. A process that left the tree, by setsid or
+// setpgid, is not in it. A tree that could not be ended fails t, with the reason. A program still
+// running at t's end has code -1 from Wait, as a program its context ended. A start that fails fails t.
 func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *Running {
 	t.Helper()
 	td, ok := testDeadline(t)
@@ -44,6 +46,9 @@ func (b *Binary) StartFor(t testing.TB, timeout time.Duration, args ...string) *
 			t.Logf("testkit: StartFor of %s: its kill at the test's end: %v", b.key.pkg, err)
 		}
 		r.Wait()
+		if err := r.treeErr; err != nil {
+			t.Errorf("testkit: StartFor of %s: its tree was not ended: %v", b.key.pkg, err)
+		}
 	})
 	return r
 }
@@ -91,11 +96,12 @@ type Running struct {
 	out, errb *stream
 	done      chan struct{}
 
-	mu     sync.Mutex
-	h      held
-	ended  bool
-	killed bool
-	res    Result
+	mu      sync.Mutex
+	h       held
+	ended   bool
+	killed  bool
+	res     Result
+	treeErr error // why the tree was not ended, set with res
 }
 
 // Start starts the binary with args, in the folder and the environment Run gives it, and gives a
@@ -113,9 +119,10 @@ type Running struct {
 // process's, closes. On macOS a test process that dies in the microseconds between the program's start
 // and the reaper's reading of its group leaves the group running; on Linux Pdeathsig ends the program
 // then. A process that leaves the group, by setsid or setpgid, is not in it. A program
-// that ends by itself ends its tree too, and keeps its own code: on Linux and macOS its group is killed
-// as it exits, before it is reaped, so its id is still the group's; on Windows the Job ends once its
-// Wait has returned, when the Job's handle closes. On
+// that ends by itself ends its tree too, before its Wait, and keeps its own code, so a process it left
+// holding its streams holds no Wait: on Linux and macOS its group is killed as it exits, before it is
+// reaped, so its id is still the group's; on Windows its Job is ended as it exits, while the test
+// still holds a handle on it. On
 // every other system the program alone is killed. The program runs in a process group of its own on
 // Windows too, so Interrupt reaches it and its group alone. Its stdin is empty.
 func (b *Binary) Start(ctx context.Context, args ...string) (*Running, error) {
@@ -208,6 +215,7 @@ func (r *Running) wait() {
 		res.Stderr += fmt.Sprintf("\ntestkit: letting go of %s's hold: %v", r.pkg, err)
 	}
 	if err := errors.Join(exitErr, closeErr); err != nil {
+		r.treeErr = err
 		res.Stderr += fmt.Sprintf("\ntestkit: ending %s's tree: %v", r.pkg, err)
 	}
 	r.res = res
