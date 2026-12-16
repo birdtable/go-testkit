@@ -28,7 +28,7 @@ What runs where:
   leaves `task hooks` out: CI reads every pull request the same.
 - **CI** (`.github/workflows/test.yml`) runs on every pull request. It calls the shared `go-lib.yml`
   of birdtable/ci, which runs go test with the race detector, shuffled, with no skip, in each of the
-  three modules, on Linux and Windows (amd64 and arm64) and macOS (Windows on arm64 has no race
+  four modules, on Linux and Windows (amd64 and arm64) and macOS (Windows on arm64 has no race
   detector), with go vet, golangci-lint, govulncheck for linux and the dependency, docs and workflow
   checks. Its own jobs run govulncheck for darwin and windows, the gragas rulebook's measure, and
   `task ci` on Linux and Windows, whose members set `GOOS` for each system themselves: gofmt, vet and
@@ -43,15 +43,15 @@ The commit and release tiers run their members side by side and hold them to the
 `Taskfile.yml` says what each member runs. Its commands call Go, and `task taskfile-check` holds them
 to that. The few that stay in shell are listed in `taskfile-exceptions.txt` with their reasons.
 
-The root module imports the standard library only, and `task graph` holds it there. `contain` and
-`taskfile` are modules of their own, with tags `contain/v*` and `taskfile/v*`.
+The root module imports the standard library only, and `task graph` holds it there. `contain`,
+`taskfile` and `gate` are modules of their own, with tags `contain/v*`, `taskfile/v*` and `gate/v*`.
 
 ## The API and its promises
 
-- `task api`, `task contain-api` and `task taskfile-api` run the API gate on each module, from one
-  host for all three systems. The gate checks that the systems differ only as `api/systems.txt` says,
-  that each breaking change since the last tag is listed in `api/breaks/<version>.txt`, and that
-  `api/marks.txt` names only documented, non-experimental names.
+- `task api`, `task contain-api`, `task taskfile-api` and `task gate-api` run the API gate on each
+  module, from one host for all three systems. The gate checks that the systems differ only as
+  `api/systems.txt` says, that each breaking change since the last tag is listed in
+  `api/breaks/<version>.txt`, and that `api/marks.txt` names only documented, non-experimental names.
 - `api/contract.txt` is the promise index: one line per promise, naming the test that holds it.
   `internal/contract` checks it in every tier.
 

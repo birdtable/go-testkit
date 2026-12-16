@@ -1,0 +1,20 @@
+.	TestALineTheGateCouldNotWriteTurnsItsExitRed	all	Run exits 1 when a line a step wrote to stdout or stderr was not written, though the step itself held, and says so on stderr.
+.	TestBudgetEndIsRedOverTheBudgetAndGreenInside	all	The budget step's end is red for a tier past its budgets.yaml row and green inside it, on the host kind budgets.yaml names in Go's spelling or uname's, and prints that no budget applies on a hosted runner or another kind of host.
+.	TestBudgetEndWithNoStartIsRed	all	The budget step's end is red where its run has no start file, or a start after now; an end takes its start file away.
+.	TestBudgetRefusesATierStepOrRunItDoesNotKnow	all	The budget step exits 2 for a tier outside Budget.Tiers, a step other than start or end, or a run that is not a whole number.
+.	TestBudgetStartWritesTheRunsOwnStart	all	The budget step's start writes the run's own start file, a start and a load, which its end reads.
+.	TestChildIsTheFileItselfOnlyWhereTheGatesStreamIsOne	all	Child gives a child process the gate's own *os.File where the stream Run handed the step is one, and the stream itself otherwise.
+.	TestContractIsRedForALineTakenBackUnlisted	all	The contract step is red for a line of api/contract.txt taken back since the last v tag that api/breaks/<tag>.contract.txt does not list, holds a commit tagged itself to the tag before, and passes with no tag.
+.	TestContractIsRedInAShallowClone	all	The contract step is red in a shallow clone, where the last tag may not have been fetched.
+.	TestEndRowIsTheHostsOwn	all	The budget step holds a tier to the budgets.yaml row of its own kind of host, and a release session to the row of Budget.SessionHosts.
+.	TestExitedIsRedForAChildThatRanAndFailed	all	Exited is ErrRed for a child that ran and exited non-zero, and the error itself for one that could not start.
+.	TestFileHostWantsOneHostLineInEitherSpelling	all	The budget step reads one host line from budgets.yaml, in Go's spelling or uname's, and is red for none or two.
+.	TestHoldIsTheEndOfAStartTheCallerTook	all	Budget.Hold holds a tier from a start the caller took, as the end of a start the step wrote does, and exits 2 for a tier it does not time or a load not shaped as hatch prints one.
+.	TestLostIsEachLineGoneAndUnlisted	all	The contract step calls lost each line of the tag's index that the tree no longer has and the break file does not list, and nothing else.
+.	TestOnlyALoadedTierIsExcusedByTheLoad	all	The budget step excuses a tier past its budget by the load it started at only where the tier is in Budget.Loaded.
+.	TestReadStartTakesAStartAndALoadAndNothingMore	all	The budget step reads a start file of a start and a load, and is red for any other.
+.	TestReportIsRedForAnyFailedResultAndNamesItsSystem	all	Report is red where any system's result failed, and prints each failed system's name with its output.
+.	TestRunExitsZeroOneOrTwoByWhatTheStepSaid	all	Run exits 0 for a step that held, 1 for one that is red or failed, and 2 for no step, a step it does not know, or a usage error.
+.	TestRunWithATopThatIsNoFolderIsRed	all	Run exits 1 where -top names no folder, and runs no step.
+.	TestSecretsGuardIsRedWhereThereIsNoHistoryOfTheTreesOwn	all	The secrets guard is red where git reads no repository, the repository is a folder above the tree, or it has no commit, so gitleaks cannot pass having scanned none.
+.	TestSizeCountsTheNonTestGoLinesUnderTheCeiling	all	The size step prints the count of the tree's non-test Go lines outside tools/ and each excluded path, tracked or untracked and not ignored, and is red above the ceiling.

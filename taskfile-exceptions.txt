@@ -16,3 +16,4 @@ contain-test	1	CONTAIN_WORK's workspace file, as contain-vet's, with hatch built
 contain-vuln	1	CONTAIN_WORK's workspace file, as contain-vet's, with govulncheck built for the root and run in contain/
 contain-licenses	1	CONTAIN_WORK's workspace file, as contain-vet's, and awk finds a package under libcap's path whose module is not libcap/cap or libcap/psx, which go-licenses' prefix ignore would pass
 contain-api	1	CONTAIN_WORK is shell, as contain-vet's: it writes the workspace file the head is read through and exports GOWORK, and cmd/apigate, run after it, writes the base's own
+gate-lint	1	gate's lints for each system at once, as lint's, with the lint built from the root's tools/golangci-lint.mod, one folder up
