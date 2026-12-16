@@ -26,7 +26,7 @@ permissions:
   actions: read
 jobs:
   proof:
-    uses: birdtable/ci/.github/workflows/go-release-proof.yml@112f58ab1b2b6891e0b871586e1e15520efa89bf # main
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@bcdcb22c6cd3577025786fb11725e303583b5bc1 # main
     with:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
