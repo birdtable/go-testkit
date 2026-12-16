@@ -76,7 +76,7 @@ func TestTheHelperRunsOnlyWhenRerun(t *testing.T) {
 		}
 		runtime.KeepAlive(held)
 	case raiseWord:
-		raiseThenTouch(t, limit)
+		raiseThenTouch(t, limit, nil)
 	case exitWord:
 		// The child ends inside its test, its panic the testing package's exit 2, so its Main never
 		// returns to report its peak.
@@ -140,6 +140,8 @@ func prefixed(t *testing.T, limit context.Context, args []string) bool {
 		startATree(t, limit, args[1], args[2])
 	case len(args) > 1 && args[0] == takeABuild:
 		takeBuild(t, args[1:])
+	case len(args) > 1 && args[0] == raiseWord:
+		raiseThenTouch(t, limit, args[1:])
 	default:
 		return false
 	}
