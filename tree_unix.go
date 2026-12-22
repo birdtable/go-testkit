@@ -14,8 +14,13 @@ import (
 
 // reaperScript is the reaper: it reads the group's id, then waits for the test process's word. A pipe
 // that ends with no word is a test process that died, so it kills the group; the word, or a pipe that
-// ends before the group's id, kills nothing.
-const reaperScript = `read -r g || exit 0; read -r w || kill -s KILL -- "-$g" 2>/dev/null; exit 0`
+// ends before the group's id, kills nothing. It kills by number, so it checks what it read just before:
+// digits alone, with no 0 in front, above 1 and at most 2147483647, a pid_t's widest. Anything else kills
+// nothing and exits 0: a 1 would be kill -- -1, every process the caller may signal.
+const reaperScript = `read -r g || exit 0; read -r w && exit 0
+case $g in "" | *[!0-9]* | 0* | 1 | ???????????*) exit 0 ;; esac
+[ "$g" -le 2147483647 ] && kill -s KILL -- "-$g" 2>/dev/null
+exit 0`
 
 // tree is a started child's process group: the child is its leader, and each process it starts is in
 // it unless it leaves by setsid or setpgid. Each end the child is given (its context, Kill, a test
@@ -64,12 +69,15 @@ func newTree(cmd *exec.Cmd) (*tree, error) { //nolint:forbidigo // cli.process.1
 	return t, nil
 }
 
-// started gives the reaper the started child's group.
+// started gives the reaper the started child's group, by the check killGroup makes: a pid it refuses is
+// its error, and the reaper is given nothing.
 func (t *tree) started(p *os.Process) error {
-	if _, err := fmt.Fprintln(t.word, strconv.Itoa(p.Pid)); err != nil {
-		return fmt.Errorf("giving the reaper the group %d: %w", p.Pid, err)
-	}
-	return nil
+	return killGroupBy(func(group int, _ syscall.Signal) error {
+		if _, err := fmt.Fprintln(t.word, strconv.Itoa(-group)); err != nil {
+			return fmt.Errorf("giving the reaper the group %d: %w", -group, err)
+		}
+		return nil
+	}, p.Pid)
 }
 
 // end kills the child's group, unless the child has exited and may be reaped, which is

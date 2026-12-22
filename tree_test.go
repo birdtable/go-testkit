@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +64,7 @@ func startTree(t *testing.T, ctx context.Context, args ...string) (*Running, int
 		_ = r.Kill()
 		t.Fatalf("the program said %q, %v, not its pid and its child's: %+v", line, err, r.Wait())
 	}
-	child, err := strconv.Atoi(pids[1])
+	child, err := readPid(pids[1])
 	if err != nil {
 		_ = r.Kill()
 		t.Fatal(err)
@@ -198,7 +197,7 @@ func TestARerunChildsEndEndsWhatItStarted(t *testing.T) {
 	if rerr != nil {
 		t.Fatalf("the child left no grandchild: code %d, %v\n%s", code, err, out)
 	}
-	pid, perr := strconv.Atoi(string(b))
+	pid, perr := readPid(string(b))
 	if perr != nil {
 		t.Fatal(perr)
 	}

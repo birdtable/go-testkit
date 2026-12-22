@@ -80,7 +80,10 @@ func moduleOf(dir string) (top, name string, err error) {
 // or the number of such a system call, is named only as the first argument of a checked send
 // (checkedSends), called or as a value, in a test file or not, whatever system or tag the file builds
 // for. An os.Process's Kill and Signal are not read: os sends nothing for a pid of -1 or 0, nor once
-// the process was waited for. Dot folders are left out. No Go file is an error.
+// the process was waited for, and each row of testkit's that finds a process by a number it read refuses
+// one below 2 as it reads it (readPid). Nor is a script: the root's reaperScript, which kills by number
+// in shell, is held by TestTheReaperKillsNoGroupItCannotHaveBeenGiven. Dot folders are left out. No Go
+// file is an error.
 func stray(files fs.FS, name string) ([]string, error) {
 	var bad []string
 	read := 0

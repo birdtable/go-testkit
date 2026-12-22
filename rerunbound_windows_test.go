@@ -2,7 +2,6 @@ package testkit
 
 import (
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -15,9 +14,9 @@ func leftChildEnds(t *testing.T, out string) {
 	if err != nil {
 		t.Fatalf("the wrapper wrote no pid of its child: %v", err)
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	pid, err := readPid(strings.TrimSpace(string(b)))
 	if err != nil {
-		t.Fatalf("the wrapper wrote %q, not its child's pid", b)
+		t.Fatalf("the wrapper wrote %q, not its child's pid: %v", b, err)
 	}
 	if left := survivors(t, pid); len(left) > 0 {
 		t.Errorf("the child its parent left, pid %d, still ran once the parent's Rerun returned, its Job Object closed", pid)
