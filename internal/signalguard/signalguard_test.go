@@ -167,7 +167,7 @@ func TestEveryPackageWithTestsAsksTheGuard(t *testing.T) {
 			t.Errorf("no test file of %s calls signalguard's Check", pkg)
 		}
 	}
-	for _, pkg := range []string{".", "contain", "fake", "internal/signalguard"} {
+	for _, pkg := range []string{".", "contain", "contain/internal/signalguard", "fake", "internal/signalguard"} {
 		if _, read := asks[pkg]; !read {
 			t.Errorf("read no test of %s in %d packages, so this proves little", pkg, len(asks))
 		}

@@ -86,14 +86,19 @@ func TestTheGoFoldersComeFromTheRunThenGosEnvFileThenGosDefault(t *testing.T) {
 	}
 }
 
-// ownHomevars is the one package of the module the root may import: its own list of the home, temp
-// and XDG_ names.
-const ownHomevars = "github.com/birdtable/go-testkit/internal/homevars"
+// ownHomevars is the one package of the module a file of the root that ships may import: its own list
+// of the home, temp and XDG_ names. ownSignalguard is the one more its test files may: the check their
+// TestMain makes before any test starts.
+const (
+	ownHomevars    = "github.com/birdtable/go-testkit/internal/homevars"
+	ownSignalguard = "github.com/birdtable/go-testkit/internal/signalguard"
+)
 
-// foreign is each import of the Go source src that is neither the standard library's, as the go
-// command tells one (the first element of a standard library path holds no dot), nor ownHomevars.
-func foreign(src string) ([]string, error) {
-	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.ImportsOnly)
+// foreign is each import of the Go source src, the file name's, that is neither the standard library's,
+// as the go command tells one (the first element of a standard library path holds no dot), nor
+// ownHomevars, nor, in a test file, ownSignalguard.
+func foreign(name, src string) ([]string, error) {
+	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +108,8 @@ func foreign(src string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") && path != ownHomevars {
+		own := path == ownHomevars || path == ownSignalguard && strings.HasSuffix(name, "_test.go")
+		if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") && !own {
 			out = append(out, path)
 		}
 	}
@@ -111,9 +117,10 @@ func foreign(src string) ([]string, error) {
 }
 
 // TestTheModuleImportsTheStandardLibraryAndNoOtherBlock: every Go file of the root package, tests
-// included, imports the standard library and, of the module, internal/homevars alone, and none of
-// birdtable's libraries; the planted sources, one that imports another package,
-// one a library and one go-proc's gitenv and load beside testkit's homevars, are each red.
+// included, imports the standard library and, of the module, internal/homevars alone, a test file
+// internal/signalguard too, and none of birdtable's libraries; the planted sources, one that imports
+// another package, one a library, one go-proc's gitenv and load beside testkit's homevars and one that
+// ships and imports the signal guard, are each red.
 //
 // What it costs when this fails: a block every project's tests start from pulls in another block or
 // a library, and a project that took it for its few lines takes a dependency it never chose, or the
@@ -121,18 +128,21 @@ func foreign(src string) ([]string, error) {
 func TestTheModuleImportsTheStandardLibraryAndNoOtherBlock(t *testing.T) {
 	t.Parallel()
 	planted := 0
+	const guards = "package p\n\nimport \"" + ownSignalguard + "\"\n"
 	for name, tc := range map[string]struct {
-		src  string
-		want int
+		file, src string
+		want      int
 	}{
-		"the standard library":    {"package p\n\nimport (\n\t\"os\"\n\t\"os/exec\"\n)\n", 0},
-		"another package":         {"package p\n\nimport \"github.com/example/app/gitenv\"\n", 1},
-		"a library":               {"package p\n\nimport _ \"go.yaml.in/yaml/v3\"\n", 1},
-		"go-proc beside homevars": {"package p\n\nimport (\n\t\"github.com/birdtable/go-proc/gitenv\"\n\t\"github.com/birdtable/go-proc/load\"\n\t\"github.com/birdtable/go-testkit/internal/homevars\"\n)\n", 2},
+		"the standard library":           {"p.go", "package p\n\nimport (\n\t\"os\"\n\t\"os/exec\"\n)\n", 0},
+		"another package":                {"p_test.go", "package p\n\nimport \"github.com/example/app/gitenv\"\n", 1},
+		"a library":                      {"p_test.go", "package p\n\nimport _ \"go.yaml.in/yaml/v3\"\n", 1},
+		"the guard in a test file":       {"p_test.go", guards, 0},
+		"the guard in a file that ships": {"p.go", guards, 1},
+		"go-proc beside homevars":        {"p.go", "package p\n\nimport (\n\t\"github.com/birdtable/go-proc/gitenv\"\n\t\"github.com/birdtable/go-proc/load\"\n\t\"github.com/birdtable/go-testkit/internal/homevars\"\n)\n", 2},
 	} {
 		planted++
-		if got, err := foreign(tc.src); err != nil || len(got) != tc.want {
-			t.Errorf("%s: imports %q (%v), want %d that are not the standard library's", name, got, err, tc.want)
+		if got, err := foreign(tc.file, tc.src); err != nil || len(got) != tc.want {
+			t.Errorf("%s: imports %q (%v), want %d it may not import", name, got, err, tc.want)
 		}
 	}
 	files, err := filepath.Glob("*.go")
@@ -146,11 +156,11 @@ func TestTheModuleImportsTheStandardLibraryAndNoOtherBlock(t *testing.T) {
 			t.Fatal(err)
 		}
 		read++
-		if got, err := foreign(string(b)); err != nil || len(got) != 0 {
-			t.Errorf("%s imports %q (%v), and the root imports the standard library and internal/homevars alone", name, got, err)
+		if got, err := foreign(name, string(b)); err != nil || len(got) != 0 {
+			t.Errorf("%s imports %q (%v), and the root imports the standard library and internal/homevars alone, and internal/signalguard in a test file", name, got, err)
 		}
 	}
-	if planted != 4 || read < 3 {
+	if planted != 6 || read < 3 {
 		t.Fatalf("read %d planted sources and %d Go files of the root", planted, read)
 	}
 }

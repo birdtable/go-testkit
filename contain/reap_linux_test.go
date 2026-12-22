@@ -43,7 +43,7 @@ func TestSignalPidSendsToNoPidThatNamesMoreThanOneProcess(t *testing.T) {
 	for _, pid := range []int{2, -2, math.MaxInt32, -math.MaxInt32} {
 		var calls []sent
 		if err := signalPid(plantedSend(&calls), pid, syscall.SIGHUP); err != nil || !slices.Equal(calls, []sent{{pid, syscall.SIGHUP}}) {
-			t.Errorf("pid %d: %v, sent %v; want it sent SIGTERM once", pid, err, calls)
+			t.Errorf("pid %d: %v, sent %v; want it sent SIGHUP once", pid, err, calls)
 		}
 	}
 }

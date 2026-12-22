@@ -183,7 +183,9 @@ func called(call *ast.CallExpr) string {
 }
 
 // isKill is whether name, in package syscall or unix, sends a signal to a process by a number or a
-// pidfd, or is the number of a system call that does.
+// pidfd, or is the number of a system call that does. It goes by the package's own names, so a system
+// call by a literal number, or by a constant the file declares, is not seen; no file of testkit's sends
+// a signal by one.
 func isKill(name string) bool {
 	switch name {
 	case "Kill", "Killpg", "Tkill", "Tgkill", "PidfdSendSignal",
