@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'testkit: the kill of a child''s process group on Linux and macOS, which `RerunKillAt` and a started program''s end make, refuses a pid below 2 or wider than a pid_t with an error and sends nothing. A pid of 1 would have been negated to -1, which names every process the caller may signal. Every caller gives it the pid of a child it started and has not reaped, so no run is known to have sent one.'
+time: 2026-12-22T13:35:00.000000+00:00

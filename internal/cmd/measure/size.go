@@ -462,7 +462,13 @@ import (
 // tree_unix.go 11 (the group's kill as a Start child exits, while it is unreaped) and tree_windows.go
 // 26 (the handle on the child, held so its Job is ended as it exits, before its Wait). 12834 is 1.2%
 // over v0.15.0's 12682.
-const Ceiling = 12834
+//
+// Raised by 100 to 12934, by measure, for a signal by number sent only to a pid that was checked:
+// killat_unix.go 25 (signalPid, its refusal, and killGroup by it, the pid checked before it is
+// negated), and contain 75, whose reap_linux.go is 81 (its own signalPid, and the tests' process, one
+// lock over each signal to it and each reap) and whose contain_linux.go loses 6. 12934 is 0.8% over
+// v0.16.0's 12834.
+const Ceiling = 12934
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

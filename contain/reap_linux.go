@@ -6,7 +6,7 @@ import (
 	"math"
 	"os"
 	"sync"
-	"syscall"
+	"syscall" //nolint:depguard // arch.ports.24: wait4, waitid and the kill of init's child, which contain, importing none of birdtable's libraries, names itself, as contain_linux.go does
 )
 
 // errSignalPid is signalPid's refusal.
@@ -47,7 +47,8 @@ func (p *testsProcess) wait() (syscall.WaitStatus, error) {
 		if err := anyExitedUnreaped(); err != nil {
 			return 0, err
 		}
-		if ws, done, err := p.reap(syscall.Wait4); done || err != nil {
+		ws, done, err := p.reap(syscall.Wait4)
+		if done || err != nil && !errors.Is(err, syscall.EINTR) {
 			return ws, err
 		}
 	}

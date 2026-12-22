@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/birdtable/go-testkit"
+	"github.com/birdtable/go-testkit/contain/internal/signalguard"
 )
 
 // mountsVar makes TestMain give Main ContainMounts in place of Contain, for the rows that run this test
@@ -28,6 +29,9 @@ var mountsRun bool //nolint:gochecknoglobals // set once by TestMain, before any
 func TestMain(m *testing.M) {
 	if code, done := capsMain(); done {
 		os.Exit(code)
+	}
+	if err := signalguard.Check(); err != nil {
+		panic(err)
 	}
 	contained := Contain()
 	if os.Getenv(mountsVar) != "" {

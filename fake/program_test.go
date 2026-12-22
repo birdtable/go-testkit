@@ -16,10 +16,14 @@ import (
 	"time"
 
 	"github.com/birdtable/go-testkit"
+	"github.com/birdtable/go-testkit/internal/signalguard"
 )
 
 // TestMain runs the rows under testkit's Main, which Program's Build is for.
 func TestMain(m *testing.M) {
+	if err := signalguard.Check(); err != nil {
+		panic(err)
+	}
 	code, err := testkit.Main(m)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake: TestMain:", err) //nolint:forbidigo // cli.errors.3: the test binary's own error, on its stderr

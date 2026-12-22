@@ -3,6 +3,7 @@ package signalguard
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -152,7 +153,7 @@ func TestEveryPackageWithTestsAsksTheGuard(t *testing.T) {
 		}
 		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
 		if err != nil {
-			return err
+			return fmt.Errorf("reading a test file: %w", err)
 		}
 		pkg := path.Dir(p)
 		asks[pkg] = asks[pkg] || bytes.Contains(b, []byte("err := signalguard."+"Check(); err != nil"))
@@ -194,7 +195,7 @@ func TestContainsCopyOfTheGuardIsThisOne(t *testing.T) {
 // Check's error is errStray's, whatever it is of, so a TestMain's panic says no test was started.
 //
 // What it costs when this fails: a refused run reads as a crash of the test binary, with no reason.
-func TestARefusalSaysNoTestWasStarted(t *testing.T) { //nolint:paralleltest // serial: t.Chdir into a folder in no module
+func TestARefusalSaysNoTestWasStarted(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if err := Check(); !errors.Is(err, errStray) {
 		t.Errorf("Check in a folder of no module: %v, want errStray", err)
