@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -49,7 +48,7 @@ func TestWhatATestStartedDiesWithTheTestProcess(t *testing.T) {
 	}
 	var pids []int
 	for f := range strings.FieldsSeq(string(b)) {
-		pid, err := strconv.Atoi(f)
+		pid, err := readPid(f)
 		if err != nil {
 			t.Fatal(err)
 		}

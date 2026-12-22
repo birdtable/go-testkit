@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,9 +24,9 @@ func treePids(t testing.TB, r *Running) (leader, child int) {
 	line, err := bufio.NewReader(r.Stdout()).ReadString('\n')
 	pids := strings.Fields(line)
 	if err == nil && len(pids) == 2 {
-		leader, err = strconv.Atoi(pids[0])
+		leader, err = readPid(pids[0])
 		if err == nil {
-			child, err = strconv.Atoi(pids[1])
+			child, err = readPid(pids[1])
 		}
 		if err == nil {
 			return leader, child

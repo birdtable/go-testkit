@@ -60,7 +60,7 @@ func awaitGone(ctx context.Context, ready string) error {
 	if err != nil {
 		return err
 	}
-	pid, err := strconv.Atoi(string(b))
+	pid, err := readPid(string(b))
 	if err != nil {
 		return err
 	}

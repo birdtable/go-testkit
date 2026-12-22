@@ -108,7 +108,7 @@ func placed(t *testing.T, cmd *exec.Cmd, lines <-chan string) (int, []string) {
 			spins = spins || l == spinning
 			if p, found := strings.CutPrefix(l, startedLine); found {
 				var err error
-				if pid, err = strconv.Atoi(p); err != nil {
+				if pid, err = readPid(p); err != nil {
 					t.Fatal(err)
 				}
 			}

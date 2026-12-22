@@ -156,27 +156,21 @@ func supervise(mounts bool) (code int, err error) {
 		return 1, nil
 	}
 	say(said)
+	tests := &testsProcess{pid: pid}
 	stop := passOn(func(s os.Signal) {
 		if sg, ok := s.(syscall.Signal); ok {
-			_ = syscall.Kill(pid, sg) //nolint:errcheck // a signal to a child that has ended
+			_ = tests.signal(syscall.Kill, sg) //nolint:errcheck // a signal to a child that has ended
 		}
 	})
 	defer stop()
-	for {
-		var ws syscall.WaitStatus
-		got, err := syscall.Wait4(-1, &ws, 0, nil)
-		switch {
-		case errors.Is(err, syscall.EINTR):
-			continue
-		case err != nil:
-			return 1, fmt.Errorf("the namespace's init could not wait for its child: %w", err)
-		case got != pid:
-			continue // an orphan of a test, reaped
-		case ws.Signaled():
-			return 128 + int(ws.Signal()), nil
-		}
-		return ws.ExitStatus(), nil
+	ws, err := tests.wait()
+	switch {
+	case err != nil:
+		return 1, fmt.Errorf("the namespace's init could not wait for its child: %w", err)
+	case ws.Signaled():
+		return 128 + int(ws.Signal()), nil
 	}
+	return ws.ExitStatus(), nil
 }
 
 // dropRefused is why the launcher's callback could not drop what init holds, said to init's parent as it is.

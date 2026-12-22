@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/birdtable/go-testkit/internal/homevars"
+	"github.com/birdtable/go-testkit/internal/signalguard"
 )
 
 // childName is the variable that makes this test binary a child: it writes the environment it was
@@ -126,6 +127,12 @@ func TestMain(m *testing.M) {
 			syscall.Exit(0)
 		}
 		os.Exit(0)
+	}
+	// A child of Rerun may start in a folder its test made, and the run that started it has asked.
+	if _, rerun := Helper(); !rerun {
+		if err := signalguard.Check(); err != nil {
+			panic(err)
+		}
 	}
 	// testkit's own policy: a go a test starts reads no workspace. Isolate pins none, so it is set here and kept.
 	if err := os.Setenv("GOWORK", "off"); err != nil {

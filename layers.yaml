@@ -8,32 +8,37 @@ packages:
     role: leaf
     job: the environment a test process and its children run in
     may: [internal/homevars]
-    tests-may: []
+    tests-may: [internal/signalguard]
   - path: internal/homevars
     role: leaf
     job: testkit's own list of the home, temp and XDG_ names, kept equal to go-proc's
+    may: []
+    tests-may: [., internal/signalguard]
+  - path: internal/signalguard
+    role: leaf
+    job: the check each TestMain makes first, that every kill by number in the module goes by a checked send
     may: []
     tests-may: [.]
   - path: fake
     role: leaf
     job: a built stand-in program that does a list of steps, for a test that would plant a script
     may: [.]
-    tests-may: []
+    tests-may: [internal/signalguard]
   - path: canary
     role: leaf
     job: fake secrets a test plants, and the checks that none reached a file, a stream or a value
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: sizecap
     role: leaf
     job: the proof of a reader's size cap at its edge, the cap taken and a byte more refused, for a parser of any format
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: census
     role: leaf
     job: every identifier of the standard library that differs by system, read from the files the go tool builds for each first-class port
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/fakeprogram
     role: leaf
     job: the default stand-in fake.Program builds, a main that calls fake.Main with no steps of its own
@@ -43,42 +48,42 @@ packages:
     role: command
     job: the API gate of one module, the systems alike, the breaks since its last tag and its marks, as a library's task api runs it
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: cmd/census
     role: command
     job: the census of the standard library for the go on PATH, printed as package census reports it
     may: [census]
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/cmd/measure
     role: command
     job: the size of testkit's code, each module's non-test Go lines outside internal/ and their total, held to its Ceiling
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/contract
     role: leaf
     job: each module's api/contract.txt, and the README's quick start, held in a test no package imports
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/link
     role: leaf
     job: each package of the module held to its row of this table, in a test no package imports
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/hookfiles
     role: leaf
     job: the hooks folder held to pre-push alone, a regular file, in a test no package imports
     may: []
-    tests-may: [.]
+    tests-may: [., internal/signalguard]
   - path: internal/example/quickstart
     role: example
     job: the README's quick starts, a TestMain that calls Main and one test for each of testkit, canary, sizecap and fake, compiled and run as written
     may: []
-    tests-may: [., canary, fake, sizecap]
+    tests-may: [., canary, fake, sizecap, internal/signalguard]
   - path: internal/example/secondconsumer
     role: example
     job: testkit as a second business uses it, through the exported API, with values unlike ours
     may: []
-    tests-may: [., canary, fake, sizecap]
+    tests-may: [., canary, fake, sizecap, internal/signalguard]
   - path: internal/example/secondconsumer/sweep
     role: example
     job: the second consumer's own stand-in, fake.Main with a step of its own
