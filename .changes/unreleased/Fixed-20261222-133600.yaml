@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'contain: on Linux the PID 1 of a contained run sends a signal on to the tests only until it reaps them. A signal that came as the run ended could go to the tests'' number after the reap, when the kernel may have given it to another process of the namespace. It also refuses a pid below 2 or wider than a pid_t.'
-time: 2026-12-22T13:36:00.000000+00:00
