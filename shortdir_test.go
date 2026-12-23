@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -172,6 +173,87 @@ func TestShortDirRefusesARootOverItsBudget(t *testing.T) {
 	}
 	if dir, err := shortDir(fit+"o", nil); err == nil {
 		t.Errorf("shortDir of a root one over maxRootLen: gave %s, want it refused", dir)
+	}
+}
+
+// TestShortEnvGivesEachTestShortFoldersOfItsOwn: ShortEnv called by two tests gives two runtime
+// folders, and off Windows two temp folders beside them, each a folder in ShortDir's root and none
+// given twice; the end of one test removes its own and leaves the other's. Every other variable, on
+// Windows TMPDIR too, is as Clean gives it.
+//
+// What it costs when this fails: two tests' programs meet in one runtime folder, and one dials or
+// takes over the other's socket; or on macOS a socket below the temp folder does not fit.
+func TestShortEnvGivesEachTestShortFoldersOfItsOwn(t *testing.T) {
+	t.Parallel()
+	if deepHostRefuses(t) {
+		return
+	}
+	names := []string{"XDG_RUNTIME_DIR"}
+	if shortEnvSetsTemp {
+		names = append(names, "TMPDIR")
+	}
+	end := func(ct *cleanupTB) {
+		for _, f := range slices.Backward(ct.cleanups) {
+			f()
+		}
+		ct.cleanups = nil
+	}
+	root, _ := shortRoot()
+	root = filepath.Clean(root)
+	clean := byName(Clean(os.Environ()))
+	first, second := &cleanupTB{TB: t}, &cleanupTB{TB: t}
+	given := map[*cleanupTB][]string{}
+	seen := map[string]bool{}
+	for _, ct := range []*cleanupTB{first, second} {
+		t.Cleanup(func() { end(ct) })
+		env := byName(ShortEnv(ct))
+		for _, k := range names {
+			dir := env[k]
+			if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || filepath.Dir(dir) != root || seen[dir] {
+				t.Errorf("ShortEnv gave %s=%s (%v), want a new folder in %s that no other name or test was given", k, dir, err, root)
+			}
+			seen[dir] = true
+			given[ct] = append(given[ct], dir)
+			env[k] = clean[k]
+		}
+		if !maps.Equal(env, clean) {
+			t.Errorf("ShortEnv, %v aside, gave\n%q\nwant Clean's\n%q", names, env, clean)
+		}
+	}
+	end(first)
+	for _, dir := range given[first] {
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Errorf("%s after its test's end: %v, want it gone", dir, err)
+		}
+	}
+	for _, dir := range given[second] {
+		if _, err := os.Lstat(dir); err != nil {
+			t.Errorf("%s after the other test's end: %v, want it there", dir, err)
+		}
+	}
+}
+
+// TestShortEnvPutsTheCallersPairsLast: a child given ShortEnv with the caller's own XDG_RUNTIME_DIR,
+// TMPDIR and one more name has each as the caller gave it.
+//
+// What it costs when this fails: a test that shares one runtime folder between two programs on purpose
+// finds each in a folder of its own, and the two never meet.
+func TestShortEnvPutsTheCallersPairsLast(t *testing.T) {
+	t.Parallel()
+	if deepHostRefuses(t) {
+		return
+	}
+	mine := t.TempDir()
+	want := map[string]string{"XDG_RUNTIME_DIR": mine, "TMPDIR": mine, "TESTKIT_SHORTENV_ROW": "given"}
+	var pairs []string
+	for k, v := range want {
+		pairs = append(pairs, k+"="+v)
+	}
+	got := child(t, ShortEnv(t, pairs...))
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("the child has %s=%q, want the caller's %q", k, got[k], v)
+		}
 	}
 }
 

@@ -42,7 +42,9 @@ const maxRootLen = SocketPathMax - shortDirName - shortDirRoom - 2
 // root, and only the root, must be a folder another account cannot open. On Windows the folder may
 // be named by the root's 8.3 short form, so its path does not compare equal as a string with the long
 // form of the same folder. A folder that cannot be made fails t too; a removal that fails is an error
-// on t.
+// on t. Clean drops a variable of Isolate's that names a ShortDir folder outside Isolate's own, as each
+// is on Unix: ShortEnv gives a child a short XDG_RUNTIME_DIR, and a pair for any other name is put
+// after Clean's.
 func ShortDir(t testing.TB) string {
 	t.Helper()
 	dir, err := shortDir(shortRoot())
@@ -55,6 +57,19 @@ func ShortDir(t testing.TB) string {
 		}
 	})
 	return dir
+}
+
+// ShortEnv is the environment for a child of t that makes or dials a Unix socket: what Clean gives of
+// the test process's own, then XDG_RUNTIME_DIR as a new ShortDir, then pairs, each NAME=value. On Unix
+// TMPDIR is a second new ShortDir, as the one Isolate sets is long on macOS; on Windows TMPDIR, and
+// everywhere TMP and TEMP, stay as Clean gives them. Each call makes its own folders, removed with t, so
+// no two tests share one, and t fails where ShortDir would fail it. A name may be in the result more
+// than once, and the last is the one meant, as os/exec reads an Env: a pair of the caller's wins over
+// what ShortEnv sets, and is passed as given, with no check of Clean's.
+func ShortEnv(t testing.TB, pairs ...string) []string {
+	t.Helper()
+	env := append(Clean(os.Environ()), "XDG_RUNTIME_DIR="+ShortDir(t))
+	return append(append(env, shortTemp(t)...), pairs...)
 }
 
 // shortDir makes a folder of a new name of shortDirName bytes in root and gives its path. It

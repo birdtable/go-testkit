@@ -1,0 +1,3 @@
+kind: Added
+body: 'testkit: `ShortEnv(t, pairs...)` is the environment for a child that makes or dials a Unix socket: what `Clean` gives of the test process''s own, with `XDG_RUNTIME_DIR` a new `ShortDir` of that test''s own on every system, on Linux and macOS a second one for `TMPDIR`, and then the caller''s own pairs, which win. The docs of `Clean` and `ShortDir` now say that `Clean` drops a variable that names a `ShortDir` folder on Linux and macOS, as it always has.'
+time: 2026-12-23T13:10:00.000000+00:00

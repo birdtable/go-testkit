@@ -5,7 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"testing"
 )
+
+// shortTemp is none on Windows, where a child's temp folder stays the one Clean gives.
+func shortTemp(testing.TB) []string { return nil }
 
 // shortRoot is ShortDir's root on Windows: os.TempDir, the account's own temporary folder, which
 // another account cannot open. It picks the root through pickRoot and returns its

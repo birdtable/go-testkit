@@ -281,7 +281,9 @@ func (c conf) leaks(name string) bool {
 // t.TempDir. Outside an Isolate, or once a test points HOME at another folder, every name of homes
 // leaks, so a child Clean gives the person's environment to has no HOME at all, and the Keep and Drop
 // of the Isolate no longer apply: Clean then drops by the fixed list alone, which keeps less, never
-// more. An entry with no name is dropped.
+// more. An entry with no name is dropped. On Unix a ShortDir folder is in /tmp and not beneath
+// Isolate's, so Clean drops an XDG_RUNTIME_DIR or a TMPDIR a test set to one, with no word of it:
+// ShortEnv gives a child both.
 func Clean(environ []string) []string {
 	return inForce().clean(environ)
 }
