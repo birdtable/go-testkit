@@ -342,13 +342,17 @@ func beneath(p, dir string) bool {
 // Before, in order, on the environment the process started in, and the first that says done ends it
 // with that Before's code and error, with no test run and nothing isolated. The folders it gives the
 // tests are Isolate's, named as made and not resolved, as Isolate says. A dial a Dials of the run
-// refused fails the run: Main's code is then 1 or more, and its error names each dial.
+// refused fails the run: Main's code is then 1 or more, and its error names each dial. In a process
+// it can tell a link of SelfOnPath started, Main runs nothing, no Before either: code 1, with an error.
 func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 	return run(m, os.Environ(), opts)
 }
 
 // run is Main with the environment the process is taken to have started in.
 func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
+	if err := linkedStart(os.Args[0], lookup(start, "PATH")); err != nil {
+		return 1, err
+	}
 	for _, f := range confOf(opts).before {
 		if code, done, err := f(start); done {
 			return code, err
@@ -484,7 +488,7 @@ func isolate(start []string, opts []Option) (func() error, error) {
 		err = telemetryOff(bare, own)
 	}
 	if err == nil {
-		err = selfOnPath(filepath.Join(own, "bin"), c.self, os.Symlink)
+		err = selfOnPath(filepath.Join(own, selfBin), c.self, os.Symlink)
 	}
 	var h handoff
 	if err == nil {

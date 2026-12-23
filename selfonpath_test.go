@@ -81,6 +81,82 @@ func TestSelfOnPathPutsTheTestBinaryFirstOnPathForTheTestsAndTheirChildren(t *te
 	}
 }
 
+// oneTest is a test of this package that passes at once and starts nothing, so a start that is not
+// refused ends by itself.
+const oneTest = "TestReadyWritesNothingOutsideAChild"
+
+// startedAs is the exit code and the output of the test binary started as name with the environment
+// env, to run oneTest and name each test it runs. The code is -1 where it did not start.
+func startedAs(t *testing.T, name string, env []string) (code int, out string) {
+	t.Helper()
+	cmd := exec.CommandContext(bounded(t), name, "-test.v", "-test.run=^"+oneTest+"$")
+	cmd.Env = env
+	b, err := cmd.CombinedOutput()
+	if cmd.ProcessState == nil {
+		t.Errorf("%s did not start: %v", name, err)
+		return -1, string(b)
+	}
+	return cmd.ProcessState.ExitCode(), string(b)
+}
+
+// TestMainRunsNoTestInAStartByALinkOfSelfOnPath: under run with SelfOnPath("tool"), a child started as
+// tool with Clean's PATH, by the bare name, by its file's name or by the link's path, whose TestMain
+// calls Main, runs no test and ends with a failure that names SelfOnPath and TestMain. A child started as tool
+// whose TestMain ends before Main does what it did. A child started by the binary's own path runs its
+// test, though SelfOnPath linked the binary under that very name too, and so does one started by a
+// link named tool in a folder bin that is the person's own, beneath no folder Isolate made.
+//
+// What it costs when this fails: a package that forgets the branch in TestMain starts itself again and
+// again until the machine has no process left; or a rerun of the tests' own, or a binary the person
+// named tool, is refused and its tests never run.
+func TestMainRunsNoTestInAStartByALinkOfSelfOnPath(t *testing.T) { //nolint:paralleltest // serial: run clears the process's environment, which every test reads; its restore puts it back.
+	Links(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	byHand, out := filepath.Join(dir, selfBin, "tool"+exeSuffix), filepath.Join(dir, "environ")
+	if err := os.Mkdir(filepath.Dir(byHand), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	Link(t, self, byHand)
+	runs := func(what string, code int, said string) {
+		t.Helper()
+		if code != 0 || !strings.Contains(said, "--- PASS: "+oneTest) {
+			t.Errorf("%s: code %d, want its test run and passed\n%s", what, code, said)
+		}
+	}
+	code, err := run(runner(func() int {
+		env := Clean(os.Environ())
+		for _, name := range []string{"tool", "tool" + exeSuffix, filepath.Join(own(t), selfBin, "tool"+exeSuffix)} {
+			code, said := startedAs(t, name, env)
+			if code == 0 || strings.Contains(said, "=== RUN") {
+				t.Errorf("started as %s: code %d, want a failure and no test run\n%s", name, code, said)
+			}
+			for _, w := range []string{"SelfOnPath linked this test binary as ", "branch in TestMain, before Main"} {
+				if !strings.Contains(said, w) {
+					t.Errorf("started as %s: it said %q, want it to hold %q", name, said, w)
+				}
+			}
+		}
+		if code, said := startedAs(t, "tool", append(env, childName+"="+out)); code != 0 {
+			t.Errorf("started as tool, with a TestMain that ends before Main: code %d, want 0\n%s", code, said)
+		}
+		code, said := startedAs(t, self, env)
+		runs("started by the binary's own path", code, said)
+		return 0
+	}), os.Environ(), []Option{SelfOnPath("tool"), SelfOnPath(strings.TrimSuffix(filepath.Base(self), exeSuffix))})
+	if code != 0 || err != nil {
+		t.Fatalf("run with SelfOnPath: code %d, %v", code, err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Errorf("a start as tool whose TestMain ends before Main did not do its work: %v", err)
+	}
+	code, said := startedAs(t, byHand, Clean(os.Environ()))
+	runs("started by a link no SelfOnPath made", code, said)
+}
+
 // TestSelfOnPathRefusesANameThatIsNotOneFileAndALinkTheSystemRefuses: run given SelfOnPath with a
 // name that is not one file name fails, naming it, before any test runs, and puts the environment
 // back, each such name refused as given, before any suffix, on every system; a link the system refuses is an error naming the link and the system in NoLinks' words, and
