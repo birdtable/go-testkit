@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,8 +32,9 @@ func TestShortDirIsThisAccountsAlone(t *testing.T) {
 const shortEnvSetsTemp = true
 
 // TestShortEnvsTempFolderHoldsASocketInAnAppsOwnFolder: off Windows a socket of a 40-byte name listens
-// in the folder <app>-<uid>, for an app's name of 20 bytes, below ShortEnv's TMPDIR read through its
-// links, which on macOS is under /private/tmp and so 8 bytes longer than as given.
+// in the folder <app>-<uid>, for an app's name of 20 bytes and a uid of 10 digits, the most one has,
+// below ShortEnv's TMPDIR read through its links, which on macOS is under /private/tmp and so 8 bytes
+// longer than as given.
 //
 // What it costs when this fails: a program that keeps its socket in its own folder of the temp folder,
 // as go-files' appdirs.Temp gives one, starts on Linux and fails its listen on macOS.
@@ -44,7 +44,7 @@ func TestShortEnvsTempFolderHoldsASocketInAnAppsOwnFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(tmp, strings.Repeat("a", 20)+"-"+strconv.Itoa(os.Geteuid()))
+	dir := filepath.Join(tmp, strings.Repeat("a", 20)+"-4294967294")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
