@@ -16,11 +16,11 @@ import (
 // is their error, as is a link the system refuses, as Windows does with Developer Mode off: no test
 // runs. Build and BuildAt refuse it, naming it, as they make no folder of their own.
 //
-// A start of name runs this test binary, and so its TestMain. TestMain branches on the name it was
-// started by, filepath.Base(os.Args[0]) without .exe, before it calls Main: under name it does the
-// stand-in's work and exits. A start of the link that reaches Main would run the package's tests, and
-// the one that started it with them, without an end, so Main runs no test there and returns an error
-// that says so. Where the stand-in only gives a fixed answer, package fake is simpler.
+// A start of name runs this test binary, so its TestMain branches, before Main, on the name it was
+// started by, filepath.Base(os.Args[0]) without .exe: under name it does the stand-in's work and exits.
+// A start that reaches Main would run the tests, the one that made it too, without an end. Main refuses
+// it with an error where it can tell: by the link's full path, or by name with the link's folder on the
+// PATH it was given, as on Clean's. For a fixed answer alone, package fake is simpler.
 func SelfOnPath(name string) Option {
 	return func(c *conf) { c.self = append(c.self, name) }
 }
@@ -29,9 +29,9 @@ func SelfOnPath(name string) Option {
 const selfBin = "bin"
 
 // linkedStart is Main's refusal of a process that was started by a link SelfOnPath made in a run above
-// it, and nil for any other start. arg0 is the name it was started by, and path the PATH it was given:
-// a bare name is looked for in each folder of path, as its start looked for it, and a path is read as
-// it stands, so this binary started by its own path is no linked start, though a link has its name.
+// it, and nil where it cannot tell. arg0 is the name it was started by, and path the PATH it was given:
+// a bare name is looked for in every folder of path, not the first that has it alone, and a path is read
+// as it stands, so this binary started by its own path is no linked start, though a link has its name.
 func linkedStart(arg0, path string) error {
 	dirs, name := []string{filepath.Dir(arg0)}, filepath.Base(arg0)
 	if name == arg0 {

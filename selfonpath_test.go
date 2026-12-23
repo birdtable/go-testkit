@@ -100,8 +100,8 @@ func startedAs(t *testing.T, name string, env []string) (code int, out string) {
 }
 
 // TestMainRunsNoTestInAStartByALinkOfSelfOnPath: under run with SelfOnPath("tool"), a child started as
-// tool, by the bare name, by the name of its file or by the link's path, whose TestMain calls Main,
-// runs no test and ends with a failure that names SelfOnPath and TestMain. A child started as tool
+// tool with Clean's PATH, by the bare name, by its file's name or by the link's path, whose TestMain
+// calls Main, runs no test and ends with a failure that names SelfOnPath and TestMain. A child started as tool
 // whose TestMain ends before Main does what it did. A child started by the binary's own path runs its
 // test, though SelfOnPath linked the binary under that very name too, and so does one started by a
 // link named tool in a folder bin that is the person's own, beneath no folder Isolate made.

@@ -343,7 +343,7 @@ func beneath(p, dir string) bool {
 // with that Before's code and error, with no test run and nothing isolated. The folders it gives the
 // tests are Isolate's, named as made and not resolved, as Isolate says. A dial a Dials of the run
 // refused fails the run: Main's code is then 1 or more, and its error names each dial. In a process
-// started by a link SelfOnPath made, Main runs nothing, no Before either: its code is 1, with an error.
+// it can tell a link of SelfOnPath started, Main runs nothing, no Before either: code 1, with an error.
 func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 	return run(m, os.Environ(), opts)
 }
