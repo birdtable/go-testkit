@@ -474,7 +474,13 @@ import (
 // shortdir.go 15 (ShortEnv with its doc, 13, and ShortDir's doc saying that Clean drops its folder, 2),
 // shortdir_other.go 8 (shortTemp, the TMPDIR it gives off Windows), shortdir_windows.go 4 (shortTemp,
 // none there) and testkit.go 2 (Clean's doc of the same drop). 12971 is 1.1% over v0.16.0's 12834.
-const Ceiling = 12971
+//
+// Raised by 54 to 13025, by measure, for Main's refusal of a start by a link SelfOnPath made, which ran
+// the package's tests again, without an end where a test made the start: selfonpath.go 50 (linkedStart
+// with its doc, 23, linksSelf, 17, SelfOnPath's doc of the branch in TestMain, 6, the folder's name, 3,
+// and an import) and testkit.go 4 (Main's call of it, 3, and Main's doc). 13025 is 1.5% over v0.16.0's
+// 12834.
+const Ceiling = 13025
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
