@@ -1,12 +1,10 @@
-package testkit_test
+package testkit
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/birdtable/go-testkit"
 )
 
 // A package whose tests look tool up on PATH stands in for it with its own test binary. In that
@@ -18,7 +16,8 @@ func ExampleSelfOnPath() {
 		if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "tool" {
 			os.Exit(standIn(os.Args[1:]))
 		}
-		code, err := testkit.Main(m, testkit.SelfOnPath("tool"))
+		// In a package of your own these are testkit.Main and testkit.SelfOnPath.
+		code, err := Main(m, SelfOnPath("tool"))
 		if err != nil {
 			panic(err)
 		}
