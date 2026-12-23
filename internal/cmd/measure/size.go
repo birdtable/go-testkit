@@ -469,7 +469,12 @@ import (
 // started, which gives it none killGroup would refuse), and contain 75, whose reap_linux.go is 81 (its
 // own signalPid, and the tests' process, one lock over each signal to it and each reap) and whose
 // contain_linux.go loses 6. 12942 is 0.8% over v0.16.0's 12834.
-const Ceiling = 12942
+//
+// Raised by 29 to 12971, by measure, for ShortEnv, the environment for a child that makes a Unix socket:
+// shortdir.go 15 (ShortEnv with its doc, 13, and ShortDir's doc saying that Clean drops its folder, 2),
+// shortdir_other.go 8 (shortTemp, the TMPDIR it gives off Windows), shortdir_windows.go 4 (shortTemp,
+// none there) and testkit.go 2 (Clean's doc of the same drop). 12971 is 1.1% over v0.16.0's 12834.
+const Ceiling = 12971
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

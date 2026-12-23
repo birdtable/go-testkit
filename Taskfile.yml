@@ -4,8 +4,9 @@ version: "3"
 # nothing is installed on the machine. A tier is a task whose members run together
 # (deps:), each member with a timeout: on its cmds line, never under a minute
 # and at least three times the member's measured time, so a first run that builds the
-# pinned tool fits too. A member waits only for one it needs; none of these needs
-# another, so none waits. The commit and release tiers' budget step is tiers/budget.sh, which has
+# pinned tool fits too. A member waits only for one it needs. One is waited for, verify-modules,
+# which runs by itself before the others: it reads the module cache that their go commands
+# download into. The commit and release tiers' budget step is tiers/budget.sh, which has
 # hatch budget hold each to its elapsed seconds in budgets.yaml. hatch is pinned in tools/hatch.mod
 # and called through go tool, as test calls hatch tests. The tiers are go-proc's, which
 # testkit's code came from. The push tier is hatch leak alone, with no test and no budget:
@@ -280,12 +281,25 @@ tasks:
       - cmd: '{{.TOOL}}/govulncheck.mod govulncheck ./...'
         timeout: 10m
 
-  verify:
-    desc: go mod verify, and go mod tidy would change nothing
+  # verify-modules runs the three go mod verify members one after another, and ends before any other
+  # member of ci, of ci-rest or of the release tier starts, so none of the three is in a deps: list: on
+  # Windows go mod verify fails on a zip that another go command still holds. Each member's own
+  # commands are in order too. tidy is first, since go mod download mends go.mod and go.sum in place,
+  # and tidy would then pass on files the commit does not hold. The download is before go mod verify,
+  # which passes over a module that is not in the cache. The root takes no module, so it downloads none.
+  verify-modules:
+    internal: true
     cmds:
-      - cmd: go mod verify
-        timeout: 2m
+      - task: verify
+      - task: taskfile-verify
+      - task: gate-verify
+
+  verify:
+    desc: go mod tidy would change nothing, and go mod verify
+    cmds:
       - cmd: go mod tidy -diff
+        timeout: 2m
+      - cmd: go mod verify
         timeout: 2m
 
   # The root takes no module, so go-licenses has only the root's own licence to read; the row is
@@ -509,12 +523,14 @@ tasks:
         timeout: 10m
 
   taskfile-verify:
-    desc: go mod verify of taskfile, and go mod tidy would change nothing
+    desc: go mod tidy would change nothing in taskfile, and go mod verify over the modules its go.mod lists, downloaded first
     dir: taskfile
     cmds:
-      - cmd: go mod verify
-        timeout: 2m
       - cmd: go mod tidy -diff
+        timeout: 2m
+      - cmd: go mod download
+        timeout: 5m
+      - cmd: go mod verify
         timeout: 2m
 
   taskfile-licenses:
@@ -603,12 +619,14 @@ tasks:
         timeout: 10m
 
   gate-verify:
-    desc: go mod verify of gate, and go mod tidy would change nothing
+    desc: go mod tidy would change nothing in gate, and go mod verify over the modules its go.mod lists, downloaded first
     dir: gate
     cmds:
-      - cmd: go mod verify
-        timeout: 2m
       - cmd: go mod tidy -diff
+        timeout: 2m
+      - cmd: go mod download
+        timeout: 5m
+      - cmd: go mod verify
         timeout: 2m
 
   gate-licenses:
@@ -661,15 +679,22 @@ tasks:
   # secrets-staged, which needs a staged change. Each member that reads a system's files sets GOOS
   # for linux, darwin and windows itself, so one host checks all three; the run on Windows is where
   # the Taskfile and its tools run as a Windows contributor runs them. Run with --output=prefixed,
-  # each line is named by its member.
+  # each line is named by its member. verify-modules ends before ci-parts starts.
   ci:
     desc: the release tier's members but the tests, vuln and secrets-staged, as CI runs them, for each system
-    deps: [ci-lint, ci-rest, ci-cross, ci-more]
+    cmds:
+      - task: verify-modules
+      - task: ci-parts
+
+  ci-parts:
+    internal: true
+    deps: [ci-lint, ci-rest-members, ci-cross, ci-more]
 
   # ci's four parts, which CI runs as jobs on Windows, where one is over the time budget: ci-lint holds
   # golangci-lint's members; ci-cross the vet and build members for linux, darwin and windows (CROSS=main);
-  # ci-more those members for MORE_SYSTEMS and linux/mips64le (CROSS=more); ci-rest the others. They have no
-  # desc, so task --list leaves them out. A new member of ci goes into one of the four. ci-lint is two
+  # ci-more those members for MORE_SYSTEMS and linux/mips64le (CROSS=more); ci-rest the others,
+  # verify-modules first and by itself. They have no desc, so task --list leaves them out. A new member
+  # of ci goes into ci-lint, ci-cross, ci-more or ci-rest-members. ci-lint is two
   # jobs, ci-lint-root and ci-lint-more: as one, the Windows arm64 job ran past its 10 minutes.
   ci-lint:
     deps: [ci-lint-root, ci-lint-more]
@@ -681,7 +706,13 @@ tasks:
     deps: [contain-lint, gate-lint]
 
   ci-rest:
-    deps: [fmt, workflows, graph, api, size, secrets, verify, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-verify, taskfile-licenses, taskfile-api, gate-verify, gate-licenses, gate-api]
+    cmds:
+      - task: verify-modules
+      - task: ci-rest-members
+
+  ci-rest-members:
+    internal: true
+    deps: [fmt, workflows, graph, api, size, secrets, licenses, changelog, contain-deps, contain-licenses, contain-api, taskfile-licenses, taskfile-api, gate-licenses, gate-api]
 
   ci-cross:
     deps:
@@ -706,12 +737,14 @@ tasks:
       - {task: gate-build, vars: {CROSS: more}}
 
   # The release tier: every check, the whole suite included, with vuln and verify every time.
+  # verify-modules ends before release-members starts.
   release:
     desc: the tier a release runs
     cmds:
       - cmd: tier=release; step=start; . ./tiers/budget.sh
         silent: true
         timeout: 1m
+      - task: verify-modules
       - task: release-members
       - cmd: tier=release; step=end; . ./tiers/budget.sh
         silent: true
@@ -719,7 +752,7 @@ tasks:
 
   release-members:
     internal: true
-    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, verify, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-verify, taskfile-licenses, taskfile-api, gate-vet, gate-build, gate-lint, gate-test, gate-vuln, gate-verify, gate-licenses, gate-api]
+    deps: [fmt, vet, lint, workflows, secrets-staged, build, graph, api, size, test, secrets, vuln, licenses, changelog, contain-vet, contain-build, contain-lint, contain-deps, contain-test, contain-vuln, contain-licenses, contain-api, taskfile-vet, taskfile-build, taskfile-test, taskfile-vuln, taskfile-licenses, taskfile-api, gate-vet, gate-build, gate-lint, gate-test, gate-vuln, gate-licenses, gate-api]
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks, which
   # gives each job the task runner tools.lock pins: each runs its part of ci, or the release tier, three

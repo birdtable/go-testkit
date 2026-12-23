@@ -8,6 +8,9 @@ import (
 	"testing"
 )
 
+// shortEnvSetsTemp is false on Windows, where ShortEnv leaves TMPDIR as Clean gives it.
+const shortEnvSetsTemp = false
+
 // TestShortDirOnADeepRootUsesTheSameFolderByItsShortName: where os.TempDir is too deep and the
 // volume keeps 8.3 names, ShortDir's root is the short form of the same folder, so os.SameFile holds
 // of it and os.TempDir, and a socket of SocketPathMax bytes listens in ShortDir's folder. Where the
