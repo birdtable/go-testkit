@@ -1,0 +1,22 @@
+# Throwaway, never merged: one run of the named row alone, on a GitHub-hosted runner, at the break this
+# branch carries in shipping code, to show the row red. The branch is deleted after its run.
+name: outside-jobs-red-runner
+on:
+  push:
+    branches: [outside-jobs-red-runner]
+concurrency:
+  group: outside-jobs-red-runner-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  rows:
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@main
+    with:
+      test: '^(TestOutsideJobsStartsNothingWhereItIsRefused)$'
+      count: '1'
+      systems: '["windows-latest"]'
+      minutes: '10'
+      modules: '["."]'
+      prepare: .github/ci/prepare.sh
+      fetch-depth: 0
