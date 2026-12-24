@@ -65,6 +65,9 @@ linters:
     - usestdlibvars # code.idioms.2
     - wrapcheck # go.errors.2
     # generated:linters:end
+    # go-testkit, outside the generated list: the preset holds this linter's settings, below, and leaves it
+    # off its own list. No go.mod here requires a module those settings block.
+    - gomodguard_v2 # supply.intake.6
   # per-project: sqlclosecheck and rowserrcheck where database/sql is imported (go.style.4).
 
   settings:
