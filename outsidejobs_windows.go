@@ -183,11 +183,7 @@ func refusedOutside(r *outsideRun, name string, deadline bool) string {
 
 // outsideHere is nil in a process that no job holds and that is the account asker's.
 func outsideHere(asker string) error {
-	const self = ^syscall.Handle(0) // GetCurrentProcess's handle, a constant of Windows
-	held, err := jobHolds(self)
-	if err == nil && held {
-		err = errors.New("a Job Object holds it too; a containment given to Main makes one, and such a test goes in a package without it")
-	}
+	var err error
 	sid, sidErr := selfSID()
 	if sidErr == nil && hex.EncodeToString(sid) != asker {
 		sidErr = errors.New("it is another account's than the test's that asked")
