@@ -1,3 +1,0 @@
-kind: Added
-body: 'testkit: `OutsideJobs(t)` runs the calling test once more, in a second process of the test binary that no Windows Job Object holds, for a test of what code does in no job. It is true in that process, where the test goes on, and false in the one that asked, which fails unless the test passed there. It works on Windows on a GitHub-hosted runner, in a package whose `TestMain` calls `Main`; anywhere else it starts nothing and fails the test with the reason, never a skip.'
-time: 2026-12-24T06:45:00.000000+00:00
