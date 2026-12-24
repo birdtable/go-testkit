@@ -175,8 +175,6 @@ func refusedOutside(r *outsideRun, name string, deadline bool) string {
 		return "it runs a whole test again, and " + name + " is a subtest"
 	case !deadline:
 		return "the test has no deadline, and a second process is never left to run unbounded"
-	case !r.hosted:
-		return "this is not a GitHub-hosted runner (GITHUB_ACTIONS=true and RUNNER_ENVIRONMENT=github-hosted), and a process outside every job is not ended with the run"
 	}
 	return ""
 }
