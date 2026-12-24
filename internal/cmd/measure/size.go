@@ -480,7 +480,13 @@ import (
 // with its doc, 23, linksSelf, 17, SelfOnPath's doc of the branch in TestMain, 6, the folder's name, 3,
 // and an import) and testkit.go 4 (Main's call of it, 3, and Main's doc). 13025 is 1.5% over v0.16.0's
 // 12834.
-const Ceiling = 13025
+//
+// Raised by 631 to 13656, by measure, for OutsideJobs, which runs a test in a process no Windows Job
+// Object holds: outsidejobs_windows.go 546 (the two pipes, the helper WMI starts, the second process it
+// runs, and the refusals), outsidejobs.go 44 (OutsideJobs with its doc, 36, and the helper's word),
+// outsidejobs_other.go 20 (its failure off Windows), testkit.go 11 (Main's calls, 9, and Main's doc) and
+// hold_windows.go 10 (createPipe, HoldRead's own call, now both's). 13656 is 4.8% over v0.17.0's 13025.
+const Ceiling = 13656
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
