@@ -264,7 +264,7 @@ func TestASecondProcessOfAnotherAccountIsRefused(t *testing.T) {
 // test's own timeout, which names no cause.
 func TestAHelperThatNeverOpensItsPipeEndsTheWait(t *testing.T) {
 	t.Parallel()
-	p, err := newOutsideEnd(pipeAccessInbound)
+	p, err := newOutsideEnd()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestTheSecondProcessEndsWithTheAskersPipe(t *testing.T) {
 	}
 	ctx := bounded(t)
 	by, _ := ctx.Deadline()
-	say, hear := endOf(t, pipeAccessOutbound), endOf(t, pipeAccessInbound)
+	say, hear := endOf(t), endOf(t)
 	served := make(chan error, 1)
 	go func() { served <- serveHere(say.id, hear.id) }()
 	if err := errors.Join(say.connect(by), hear.connect(by)); err != nil {
@@ -326,9 +326,9 @@ func TestTheSecondProcessEndsWithTheAskersPipe(t *testing.T) {
 }
 
 // endOf is newOutsideEnd, closed when t ends.
-func endOf(t *testing.T, access uint32) *outsidePipeEnd {
+func endOf(t *testing.T) *outsidePipeEnd {
 	t.Helper()
-	p, err := newOutsideEnd(access)
+	p, err := newOutsideEnd()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -45,7 +45,7 @@ const (
 
 // What the pipes' calls take that syscall does not name.
 const (
-	pipeAccessInbound      = 0x1
+	pipeAccessDuplex       = 0x3
 	errPipeConnected       = syscall.Errno(535) // ERROR_PIPE_CONNECTED: the client came before the wait
 	securitySQOSPresent    = 0x100000
 	securityIdentification = 0x10000 // the pipe's server may learn who opened it, and not act as them
@@ -218,12 +218,12 @@ func askOutside(ctx context.Context, name string, deadline time.Time) (code uint
 	if err != nil {
 		return 0, nil, err
 	}
-	say, err := newOutsideEnd(pipeAccessOutbound)
+	say, err := newOutsideEnd()
 	if err != nil {
 		return 0, nil, err
 	}
 	defer say.close()
-	hear, err := newOutsideEnd(pipeAccessInbound)
+	hear, err := newOutsideEnd()
 	if err != nil {
 		return 0, nil, err
 	}
@@ -343,16 +343,16 @@ type outsidePipeEnd struct {
 }
 
 // newOutsideEnd makes a pipe of a random name with one instance, as HoldRead does, that this account
-// owns and alone may open. access is the way it goes. It is made for overlapped I/O, so every wait on
-// it has a bound.
-func newOutsideEnd(access uint32) (*outsidePipeEnd, error) {
+// owns and alone may open. It is made for overlapped I/O, so every wait on it has a bound, and for both
+// ways, though one is used: of two pipes made one way each, os.NewFile gave one no deadline.
+func newOutsideEnd() (*outsidePipeEnd, error) {
 	sa, free, err := ownSA(false)
 	if err != nil {
 		return nil, err
 	}
 	defer free()
 	id := rand.Text()
-	h, err := createPipe(outsidePipe+id, access|syscall.FILE_FLAG_OVERLAPPED, sa)
+	h, err := createPipe(outsidePipe+id, pipeAccessDuplex|syscall.FILE_FLAG_OVERLAPPED, sa)
 	if err != nil {
 		return nil, err
 	}
