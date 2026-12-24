@@ -1,0 +1,22 @@
+# Throwaway, never merged: one run of OutsideJobs' nine rows alone, on the two GitHub-hosted Windows
+# runners, at the head this branch starts from. The branch is deleted after its run.
+name: outside-jobs-probe
+on:
+  push:
+    branches: [outside-jobs-probe]
+concurrency:
+  group: outside-jobs-probe-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  rows:
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@main
+    with:
+      test: '^(TestOutsideJobsGoesOnInAProcessNoJobHolds|TestATestThatReturnsBeforeOutsideJobsFailsTheOneThatAsked|TestASecondProcessWithNoTestPassedOutsideFailsItsRun|TestOutsideJobsStartsNothingWhereItIsRefused|TestASecondProcessAJobHoldsFailsItsTest|TestASecondProcessOfAnotherAccountIsRefused|TestAHelperThatNeverOpensItsPipeEndsTheWait|TestTheSecondProcessEndsWithTheAskersPipe|TestWhatTheHelperSendsIsReadToItsExitCodeAndNoFurther)$'
+      count: '1'
+      systems: '["windows-latest", "windows-11-arm"]'
+      minutes: '10'
+      modules: '["."]'
+      prepare: .github/ci/prepare.sh
+      fetch-depth: 0
