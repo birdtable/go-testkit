@@ -33,11 +33,12 @@ const outsideHelperWord = "testkit-outside-jobs-helper"
 // Contain, makes a job, so the test fails: put such a test in a package without one.
 //
 // The test passed there when that process ended with code 0, which Main gives only where the test went
-// on past OutsideJobs and ended neither failed nor skipped. What it printed is logged and not read. It
-// is ended before t's deadline, once it printed more than 4 MiB, and when the process that asked is
-// gone; a process it started is not ended with it. Where the helper was killed first, the second
-// process ends by its own -test.timeout, 10 s past t's deadline. Another process of this account, or an
-// administrator, is not kept out of any of this.
+// on past OutsideJobs and ended neither failed nor skipped. A test that ends that process itself with
+// code 0, by syscall.Exit, is past Main's check and counts as passed. What the process printed is
+// logged and not read. It is ended before t's deadline, once it printed more than 4 MiB, and when the
+// process that asked is gone; a process it started is not ended with it. Where the helper was killed
+// first, the second process ends by its own -test.timeout, 10 s past t's deadline. Another process of
+// this account, or an administrator, is not kept out of any of this.
 func OutsideJobs(t testing.TB) bool {
 	t.Helper()
 	return outsideJobsHere(t)
