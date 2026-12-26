@@ -12,9 +12,11 @@
 //     is declared in a per-system file;
 //   - reach: its body or its value, in a file every port builds, names a func, var, const or method
 //     that differs, of its own package or of another std package, internal and vendored ones included,
-//     to a fixed point. A method is followed by its name, as .<name>, across the package's types; a
-//     selector off a value of another package's type is not followed, and neither are runtime's
-//     unexported names and methods, since runtime's files branch on the system for the port's own
+//     to a fixed point. A method is followed by its name, as .<name>, across the package's types. One
+//     of another package's type is followed in os alone, and there only off a named struct field of
+//     that type or of a pointer to it, as os.File's methods call internal/poll's: not off an embedded
+//     field, a field of a generic type, or a field a local variable holds. Runtime's unexported names
+//     and methods are not followed, since runtime's files branch on the system for the port's own
 //     mechanics;
 //   - syscall reach: its declaration names the file's import of syscall;
 //   - the doc text: a sentence of its doc comment names a GOOS any port of the list has, or says the
