@@ -15,7 +15,8 @@ import (
 )
 
 // uses is what a body or a value names: the bare names it uses, sorted, its
-// own locals left out, and the names it selects off an imported package.
+// own locals left out, a method as .<name> and one selected off a field also
+// as <field>><name>, and the names it selects off an imported package.
 type uses struct {
 	refs  []string
 	qrefs []qref
@@ -46,11 +47,13 @@ type symDecl struct {
 	syscall bool
 }
 
-// file is what one Go file declares: its exported declarations and its
-// reachable names.
+// file is what one Go file declares: its exported declarations, its reachable
+// names, and its struct fields whose type is another package's, each with that
+// package's import path.
 type file struct {
-	decls []decl
-	syms  []symDecl
+	decls  []decl
+	syms   []symDecl
+	fields []qref
 }
 
 // reader parses each file of the GOROOT once.
@@ -88,7 +91,8 @@ func runtimeHelper(path, name string) bool {
 }
 
 // pkgData is one package as read: the files each port builds, its exported
-// declarations per port, a file each is declared in, and its reachable names.
+// declarations per port, a file each is declared in, its reachable names, and
+// every file's fields, each once.
 type pkgData struct {
 	path    string
 	common  map[string]bool
@@ -96,6 +100,7 @@ type pkgData struct {
 	inFile  map[string]string // key -> a file it is declared in, per-system first
 	syms    map[string]*sym
 	names   []string // the keys of syms, sorted
+	fields  []qref
 }
 
 // pkg reads the package at path; files[i] are the files port i builds.
@@ -140,13 +145,20 @@ func (r *reader) port(d *pkgData, n string, perSystem bool, decls map[string]dec
 		}
 		have.own = have.own || perSystem || s.syscall
 		have.refs = joinSorted(have.refs, s.refs)
-		for _, q := range s.qrefs {
-			if !slices.Contains(have.qrefs, q) {
-				have.qrefs = append(have.qrefs, q)
-			}
+		have.qrefs = joinOnce(have.qrefs, s.qrefs)
+	}
+	d.fields = joinOnce(d.fields, f.fields)
+	return nil
+}
+
+// joinOnce is a and what of b it lacks, each once, in order.
+func joinOnce(a, b []qref) []qref {
+	for _, q := range b {
+		if !slices.Contains(a, q) {
+			a = append(a, q)
 		}
 	}
-	return nil
+	return a
 }
 
 // joinSorted is a and b joined, sorted, each once.
@@ -173,8 +185,8 @@ func (w world) resolve(path string) *pkgData {
 
 // via is the first name u reaches that m marks and stop passes, as
 // <import path>.<name>, or "": a bare name of the package's own, then a name
-// of another package. self is left out, so a body that calls itself does not
-// name itself.
+// of another package, then a method through a field of another package's type.
+// self is left out, so a body that calls itself does not name itself.
 func (w world) via(d *pkgData, u uses, self string, m marks, stop Stop) string {
 	for _, r := range u.refs {
 		if s := d.syms[r]; r != self && s != nil && !stop(d.path, r) {
@@ -184,12 +196,44 @@ func (w world) via(d *pkgData, u uses, self string, m marks, stop Stop) string {
 		}
 	}
 	for _, q := range u.qrefs {
-		if o := w.resolve(q.path); o != nil && !stop(o.path, q.name) {
-			if s := o.syms[q.name]; s != nil {
-				if _, ok := m[s]; ok {
-					return o.path + "." + q.name
-				}
+		if v := w.marked(q, m, stop); v != "" {
+			return v
+		}
+	}
+	return w.viaField(d, u, m, stop)
+}
+
+// viaField is via for the methods u selects off a field, in followsFields alone.
+func (w world) viaField(d *pkgData, u uses, m marks, stop Stop) string {
+	if d.path != followsFields {
+		return ""
+	}
+	for _, r := range u.refs {
+		field, method, ok := strings.Cut(r, offField)
+		if !ok {
+			continue
+		}
+		for _, f := range d.fields {
+			if f.name != field {
+				continue
 			}
+			if v := w.marked(qref{f.path, "." + method}, m, stop); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// marked is q as <import path>.<name> when m marks it and stop passes it, or "".
+func (w world) marked(q qref, m marks, stop Stop) string {
+	o := w.resolve(q.path)
+	if o == nil || stop(o.path, q.name) {
+		return ""
+	}
+	if s := o.syms[q.name]; s != nil {
+		if _, ok := m[s]; ok {
+			return o.path + "." + q.name
 		}
 	}
 	return ""
@@ -342,6 +386,7 @@ func (r *reader) file(path, name string) (*file, error) {
 	for _, d := range af.Decls {
 		p.decl(d)
 	}
+	p.fields(af)
 	r.cache[at] = p.out
 	return p.out, nil
 }
@@ -353,6 +398,42 @@ type fileParse struct {
 	imports map[string]string // the name a file gives an import -> its path
 	doc     *regexp.Regexp
 	out     *file
+}
+
+// followsFields is the one package whose methods selected off a field of
+// another package's type are followed: os, whose File and ProcessState do
+// their work in such a field. Followed in every package, a consumer had about
+// five times as many names to decide, most for no difference a program meets.
+const followsFields = "os"
+
+// offField joins a field and the method selected off it, in a use's refs.
+const offField = ">"
+
+// fields records each named struct field of af whose type is another
+// package's, or a pointer to one.
+func (p *fileParse) fields(af *ast.File) {
+	ast.Inspect(af, func(n ast.Node) bool {
+		st, ok := n.(*ast.StructType)
+		if !ok {
+			return true
+		}
+		for _, f := range st.Fields.List {
+			t := f.Type
+			if star, ok := t.(*ast.StarExpr); ok {
+				t = star.X
+			}
+			sel, ok := t.(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && p.imports[id.Name] != "" {
+				for _, name := range f.Names {
+					p.out.fields = append(p.out.fields, qref{p.imports[id.Name], name.Name})
+				}
+			}
+		}
+		return true
+	})
 }
 
 func (p *fileParse) decl(d ast.Decl) {
@@ -378,8 +459,9 @@ func (p *fileParse) fn(d *ast.FuncDecl) {
 		// package: p.kill() names .kill and f.Close() .Close. The dot keeps it
 		// apart from the package's own names, so time's dataIO.read is not its
 		// per-system func read, nor its dataIO.byte the type byte. A selector
-		// off a value of another package's type is not followed: that wants
-		// the types, which the census does not check.
+		// off a value of another package's type is followed through a named
+		// field alone, in followsFields: the rest wants the types, which the
+		// census does not check.
 		p.out.syms = append(p.out.syms, symDecl{name: "." + key, uses: u, syscall: sys})
 		recv, ok := receiver(d.Recv.List[0].Type)
 		if !exported || !ok || !ast.IsExported(recv) {
@@ -461,7 +543,8 @@ func idents(es ...ast.Expr) []*ast.Ident {
 
 // usesOf is what n names, the names in skip left out of its bare names: a
 // selector off an imported package is that package's name, and any other
-// selector a method's, as .name; never a bare one.
+// selector a method's, as .name, and as <field>>name too when it is off
+// another selector; never a bare one.
 func (p *fileParse) usesOf(n ast.Node, skip map[string]bool) uses {
 	refs := map[string]bool{}
 	var u uses
@@ -478,6 +561,9 @@ func (p *fileParse) usesOf(n ast.Node, skip map[string]bool) uses {
 				}
 			}
 			refs["."+x.Sel.Name] = true
+			if field, ok := x.X.(*ast.SelectorExpr); ok {
+				refs[field.Sel.Name+offField+x.Sel.Name] = true
+			}
 			ast.Inspect(x.X, visit)
 			return false
 		case *ast.Ident:

@@ -72,13 +72,26 @@ func TestAGoCommandThatFailsExitsOneAndSaysWhich(t *testing.T) {
 }
 
 // floor are names of std that differ by system on any toolchain the module builds with: the census of
-// the go on PATH that lacks one has stopped reading what it reads.
+// the go on PATH that lacks one has stopped reading what it reads. The names of os.File and
+// os.ProcessState differ only through a field of another package's type.
 var floor = []string{ //nolint:gochecknoglobals // the row's fixed list of names
 	"os.PathSeparator",
 	"os.PathListSeparator",
 	"os.Getuid",
 	"os.Getwd",
 	"os.TempDir",
+	"os.File.Chown",
+	"os.File.Read",
+	"os.File.ReadAt",
+	"os.File.SetDeadline",
+	"os.File.SetReadDeadline",
+	"os.File.SetWriteDeadline",
+	"os.File.Sync",
+	"os.File.Truncate",
+	"os.File.WriteAt",
+	"os.ProcessState.ExitCode",
+	"os.ProcessState.Exited",
+	"os.ProcessState.Success",
 	"path/filepath.Separator",
 	"path/filepath.VolumeName",
 	"path/filepath.IsAbs",
