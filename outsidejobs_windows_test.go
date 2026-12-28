@@ -36,10 +36,14 @@ type asking struct {
 func (a asking) Name() string                { return a.name }
 func (a asking) Deadline() (time.Time, bool) { return a.deadline, !a.deadline.IsZero() }
 
-// outsideRecorded is OutsideJobs asked by t, with t's name and a deadline of bounded's, on a recorder.
+// outsideBound is the deadline of a test here that has WMI start the helper: in a whole run on a hosted
+// runner that start alone took 40 to 63 s, and the minute bounded gives was over before it.
+const outsideBound = 5 * time.Minute
+
+// outsideRecorded is OutsideJobs asked by t, with t's name and a deadline outsideBound on, on a recorder.
 func outsideRecorded(t *testing.T) (on bool, r *recorder) {
 	t.Helper()
-	by, _ := bounded(t).Deadline()
+	by := time.Now().Add(outsideBound)
 	r = record(t, func(tb testing.TB) {
 		tb.Helper()
 		on = OutsideJobs(asking{tb, t.Name(), by})
