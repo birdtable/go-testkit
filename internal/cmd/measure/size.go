@@ -481,12 +481,19 @@ import (
 // and an import) and testkit.go 4 (Main's call of it, 3, and Main's doc). 13025 is 1.5% over v0.16.0's
 // 12834.
 //
-// Raised by 632 to 13657, by measure, for OutsideJobs, which runs a test in a process no Windows Job
+// Raised by 88 to 13113, by measure, for the methods census follows in os through a struct field of
+// another package's type, twelve names a consumer's own copy found and census did not, so that copy can
+// go: decls.go 86 (the fields a file declares and the methods called on them, 35, viaField and marked, the
+// lookup of a method in the field's package, 32, the constants, one naming os with its reason, 9, and
+// the join of the fields and the docs, 10) and census.go 2, the package doc of what is followed and what
+// is not. 13113 is 0.7% over v0.17.0's 13025.
+//
+// Raised by 632 to 13745, by measure, for OutsideJobs, which runs a test in a process no Windows Job
 // Object holds: outsidejobs_windows.go 546 (the two pipes, the helper WMI starts, the second process it
 // runs, and the refusals), outsidejobs.go 45 (OutsideJobs with its doc, 37, and the helper's word),
 // outsidejobs_other.go 20 (its failure off Windows), testkit.go 11 (Main's calls, 9, and Main's doc) and
-// hold_windows.go 10 (createPipe, HoldRead's own call, now both's). 13657 is 4.9% over v0.17.0's 13025.
-const Ceiling = 13657
+// hold_windows.go 10 (createPipe, HoldRead's own call, now both's). 13745 is 4.8% over v0.18.0's 13113.
+const Ceiling = 13745
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
