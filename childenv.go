@@ -97,7 +97,7 @@ func envOf(t testing.TB, goos string) *Env {
 func (e *Env) follow(home string) {
 	for i, r := range e.roles {
 		if r.At != "" && (e.dirs[i] == "" || Role(i+1) != Data) {
-			e.dirs[i] =filepath.Join(home, filepath.FromSlash(r.At))
+			e.dirs[i] = filepath.Join(home, filepath.FromSlash(r.At))
 		}
 	}
 }
