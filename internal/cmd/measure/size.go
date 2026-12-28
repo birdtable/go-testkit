@@ -493,7 +493,10 @@ import (
 // runs, and the refusals), outsidejobs.go 45 (OutsideJobs with its doc, 37, and the helper's word),
 // outsidejobs_other.go 20 (its failure off Windows), testkit.go 11 (Main's calls, 9, and Main's doc) and
 // hold_windows.go 10 (createPipe, HoldRead's own call, now both's). 13745 is 4.8% over v0.18.0's 13113.
-const Ceiling = 13745
+//
+// Raised by 1 to 13746, by measure, for the package doc's sentence that sends a program's own code to
+// go-proc.
+const Ceiling = 13746
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
