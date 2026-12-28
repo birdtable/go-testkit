@@ -6,7 +6,8 @@
 //
 // The isolation clears the environment of the process that calls Main or Isolate: one that cannot
 // reach the person's home, their git or tool settings, their go env file, or a token or a hook's
-// variables the run was started with. It is for tests only, so no program's own code imports it.
+// variables the run was started with. Main and Isolate are for tests only, so no program's own code
+// calls them. A program that runs commands takes proc.Run of go-proc, not this module's Program.
 //
 // The rule is an allow list. Only the names of kept pass from the run into a test or its child as
 // the run set them; every other name leaks, whatever it is called, so a token named in no list and a

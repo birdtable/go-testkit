@@ -128,8 +128,9 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	// A child of Rerun may start in a folder its test made, and the run that started it has asked.
-	if _, rerun := Helper(); !rerun {
+	// A child of Rerun may start in a folder its test made, and OutsideJobs' helper starts in Windows'
+	// own: the run that started either has asked.
+	if _, rerun := Helper(); !rerun && !slices.Contains(os.Args, outsideHelperWord) {
 		if err := signalguard.Check(); err != nil {
 			panic(err)
 		}

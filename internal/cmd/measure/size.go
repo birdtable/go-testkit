@@ -488,13 +488,22 @@ import (
 // the join of the fields and the docs, 10) and census.go 2, the package doc of what is followed and what
 // is not. 13113 is 0.7% over v0.17.0's 13025.
 //
-// Raised by 241 to 13354, by measure, for ChildEnv, a child's folders by role, which each consumer that
+// Raised by 632 to 13745, by measure, for OutsideJobs, which runs a test in a process no Windows Job
+// Object holds: outsidejobs_windows.go 546 (the two pipes, the helper WMI starts, the second process it
+// runs, and the refusals), outsidejobs.go 45 (OutsideJobs with its doc, 37, and the helper's word),
+// outsidejobs_other.go 20 (its failure off Windows), testkit.go 11 (Main's calls, 9, and Main's doc) and
+// hold_windows.go 10 (createPipe, HoldRead's own call, now both's). 13745 is 4.8% over v0.18.0's 13113.
+//
+// Raised by 1 to 13746, by measure, for the package doc's sentence that sends a program's own code to
+// go-proc.
+//
+// Raised by 241 to 13987, by measure, for ChildEnv, a child's folders by role, which each consumer that
 // starts its program kept a table of its own for, and which on Windows five roles share: childenv.go's
 // imports 12, Role with the table of what names it on each system 28, Env 11, ChildEnv with its example of
 // two machines and the folders it starts from 48, what tells a role and a shared folder 15, Set with
-// its refusals 43, Dir, IsSet and Getenv 38, and Environ with the variables it writes 46. 13354 is 1.8%
+// its refusals 43, Dir, IsSet and Getenv 38, and Environ with the variables it writes 46. 13987 is 6.7%
 // over v0.18.0's 13113.
-const Ceiling = 13354
+const Ceiling = 13987
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

@@ -28,10 +28,6 @@ const (
 // which syscall does not name; both are KnownDLLs, which Windows loads from its own system folder.
 func holdRead(string) (string, func() error, error) {
 	path := `\\.\pipe\testkit-hold-` + rand.Text()
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		return "", nil, err
-	}
 	dacl, err := holdDACL()
 	if err != nil {
 		return "", nil, err
@@ -47,13 +43,27 @@ func holdRead(string) (string, func() error, error) {
 	}
 	defer syscall.LocalFree(syscall.Handle(sd)) //nolint:errcheck // the descriptor is copied into the pipe at its make
 	sa := syscall.SecurityAttributes{Length: uint32(unsafe.Sizeof(syscall.SecurityAttributes{})), SecurityDescriptor: sd}
-	h, _, err := syscall.NewLazyDLL("kernel32.dll").NewProc("CreateNamedPipeW").Call(uintptr(unsafe.Pointer(name)), //nolint:gosec // G103: the call reads the pipe's name by its address
-		pipeAccessOutbound|fileFlagFirstPipeInstance, pipeRejectRemoteClients, pipeOneInstance, 0, 0, 0,
-		uintptr(unsafe.Pointer(&sa))) //nolint:gosec // G103: the call reads the struct Windows defines by its address
-	if syscall.Handle(h) == syscall.InvalidHandle {
-		return "", nil, fmt.Errorf("making the pipe %s: %w", path, err)
+	h, err := createPipe(path, pipeAccessOutbound, &sa)
+	if err != nil {
+		return "", nil, err
 	}
-	return path, func() error { return syscall.CloseHandle(syscall.Handle(h)) }, nil
+	return path, func() error { return syscall.CloseHandle(h) }, nil
+}
+
+// createPipe makes the one instance of the pipe path, new, for this machine's clients, opened with
+// open, its way and its flags, and with sa's descriptor.
+func createPipe(path string, open uint32, sa *syscall.SecurityAttributes) (syscall.Handle, error) {
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return syscall.InvalidHandle, fmt.Errorf("the pipe %q: %w", path, err)
+	}
+	h, _, err := kernel32.NewProc("CreateNamedPipeW").Call(uintptr(unsafe.Pointer(name)), //nolint:gosec // G103: the call reads the pipe's name by its address
+		uintptr(open|fileFlagFirstPipeInstance), pipeRejectRemoteClients, pipeOneInstance, 0, 0, 0,
+		uintptr(unsafe.Pointer(sa))) //nolint:gosec // G103: the call reads the struct Windows defines by its address
+	if syscall.Handle(h) == syscall.InvalidHandle {
+		return syscall.InvalidHandle, fmt.Errorf("making the pipe %s: %w", path, err)
+	}
+	return syscall.Handle(h), nil
 }
 
 // holdDACL is the pipe's DACL in SDDL: protected, so it inherits nothing, and one entry, which gives
