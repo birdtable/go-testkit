@@ -49,8 +49,8 @@ type Env struct {
 	given []bool          // whether Dir or Getenv gave it out
 }
 
-// ChildEnv is the environment for a child of t with folders of its own: a new home, a new runtime
-// folder and a new temp folder, each a ShortDir, so t fails where ShortDir would fail it. The other
+// ChildEnv is the environment for a child of t with folders of its own: a new home, a new temp folder
+// and, off Windows, a new runtime folder, each a ShortDir, so t fails where ShortDir would. The other
 // roles are beneath the home, where a program looks on a new machine: .config, .local/state,
 // .local/share and .cache, and on Windows AppData\Local for the five that share a folder, Runtime
 // among them. Those are not made: a program makes its own, and a test that writes there first makes
