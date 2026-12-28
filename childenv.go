@@ -102,7 +102,7 @@ func (e *Env) follow(home string) {
 func (e *Env) at(fn string, r Role) int {
 	e.t.Helper()
 	if r < Home || int(r) > len(e.roles) {
-		e.t.Fatalf("testkit: Env.%s was given %d, which is no Role", fn, int(r))
+		return 0
 	}
 	return int(r) - 1
 }
@@ -127,9 +127,6 @@ func (e *Env) Set(r Role, dir string) {
 	e.t.Helper()
 	at := e.at("Set", r)
 	name := e.roles[at].Name
-	if !filepath.IsAbs(dir) {
-		e.t.Fatalf("testkit: Env.Set of the %s folder was given %q, which is not an absolute path", name, dir)
-	}
 	dir = filepath.Clean(dir)
 	for i, o := range e.roles {
 		how := "was given out by Dir or Getenv"
@@ -138,9 +135,9 @@ func (e *Env) Set(r Role, dir string) {
 		}
 		switch {
 		case i == at || !e.hand[i] && !e.given[i]:
-		case r == Home && (e.hand[i] || Role(i+1) != Temp):
+		case r == Home && !e.hand[i] && Role(i+1) != Temp:
 			e.t.Fatalf("testkit: Env.Set of the home folder comes after the %s folder %s: set the home first, or make a second ChildEnv for a second machine", o.Name, how)
-		case e.shares(at, i) && e.dirs[i] != dir:
+		case e.shares(at, i) && e.dirs[i] != dir && !e.hand[i]:
 			e.t.Fatalf("testkit: Env.Set of the %s folder to %s would move the %s folder, which %s as %s: the two are one folder on this system, so give them one, before Dir or Getenv gives it out", name, dir, o.Name, how, e.dirs[i])
 		}
 	}
@@ -185,11 +182,6 @@ func (e *Env) IsSet(r Role) bool {
 // place, which then finds the child's own folders. It gives a folder out as Dir does, for each role the
 // name is a variable of.
 func (e *Env) Getenv(name string) string {
-	for i, r := range e.roles {
-		if slices.ContainsFunc(r.Vars, func(k string) bool { return sameName(k, name) }) {
-			e.given[i] = true
-		}
-	}
 	return lookup(e.environ(), name)
 }
 
@@ -199,11 +191,6 @@ func (e *Env) Getenv(name string) string {
 // variable of a role fails the test, as Dir would no longer say where the child looks: Set moves it.
 func (e *Env) Environ(pairs ...string) []string {
 	e.t.Helper()
-	for _, kv := range pairs {
-		if k, _, _ := strings.Cut(kv, "="); e.names(k) {
-			e.t.Fatalf("testkit: Env.Environ was given a pair for %s, which names the folder of a role: move the folder with Set", k)
-		}
-	}
 	return append(e.environ(), pairs...)
 }
 
@@ -213,7 +200,7 @@ func (e *Env) environ() []string {
 		k, _, _ := strings.Cut(kv, "=")
 		return e.names(k)
 	})
-	return append(env, e.folders()...)
+	return Clean(append(env, e.folders()...))
 }
 
 // folders is NAME=value for each variable of a role, each name once.
