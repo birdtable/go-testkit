@@ -1,0 +1,22 @@
+# Throwaway, never merged: one run of the named rows alone, on GitHub-hosted runners, at the breaks this
+# branch carries in shipping code, to show each row red. The branch is deleted after its run.
+name: red-child-env-a
+on:
+  push:
+    branches: [red-child-env-a]
+concurrency:
+  group: red-child-env-a-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  rows:
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@main
+    with:
+      test: '^(TestEveryFoldersNameHasItsRole|TestChildEnvGivesAChildEachRolesFolder|TestASetHomeTakesTheRolesBeneathItAlong|TestSetMovesNoRoleThatSharesTheFolderWithoutAWord|TestSetRefusesTheHomeOnceAnotherRoleIsHeld|TestEnvRefusesWhatWouldNotReachTheChild|TestTwoChildEnvsShareNoFolderAndEachEndsWithItsTest)$'
+      count: '1'
+      systems: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      minutes: '10'
+      modules: '["."]'
+      prepare: .github/ci/prepare.sh
+      fetch-depth: 0
