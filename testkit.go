@@ -154,6 +154,8 @@ type conf struct {
 	host    bool // RequireMain lists the packages as the host does, with cgo on (ListAsHost)
 
 	self []string // the names SelfOnPath links the test binary under in the folder Isolate makes
+
+	removal removal // how restore waits out a refusal to remove the folder Isolate made
 }
 
 // GoOffline makes every go a test starts run with no network: no module proxy, no direct
@@ -240,7 +242,7 @@ func Drop(prefixes ...string) Option {
 
 // confOf is the conf the options build, in order.
 func confOf(opts []Option) conf {
-	var c conf
+	c := conf{removal: newRemoval()}
 	for _, o := range opts {
 		o(&c)
 	}
@@ -337,7 +339,10 @@ func beneath(p, dir string) bool {
 
 // Main is the code a test binary's TestMain exits with. It isolates the process, runs the tests and
 // restores it: an environment it cannot make is an error before any test runs, and one it cannot
-// put back, or a folder it cannot remove, an error after, for TestMain to end on. The options Keep
+// put back, or a folder it cannot remove, an error after, for TestMain to end on. On Windows a program
+// that has ended can be held a moment longer, so there a removal refused as in use, as denied or as of a
+// folder not empty is tried again, with waits of 10 s in all, and the first refusal and the end are said
+// on stderr; a program a test left running is still that error. The options Keep
 // and Drop change the allow list for the run and its children. Before any of that it runs each
 // Before, in order, on the environment the process started in, and the first that says done ends it
 // with that Before's code and error, with no test run and nothing isolated. The folders it gives the
@@ -514,7 +519,7 @@ func isolate(start []string, opts []Option) (func() error, error) {
 		var err error
 		once.Do(func() {
 			active, made, hand = prev, prevMade, prevHand
-			err = errors.Join(replace(before, nil), removeOwn(own))
+			err = errors.Join(replace(before, nil), removeOwn(own, c.removal))
 		})
 		return err
 	}, nil
@@ -525,11 +530,16 @@ func isolate(start []string, opts []Option) (func() error, error) {
 // can be removed. A removal that fails makes each folder beneath own the owner's to write and
 // removes again. The walk reads each entry as itself, never through a link, and the
 // change of mode goes by an os.Root of own, so neither a link nor a junction takes it outside own.
-func removeOwn(own string) error {
+// That second removal is again's, which on Windows waits out a file another process still holds. A
+// folder so held does not open there either, and goes to again at once.
+func removeOwn(own string, again removal) error {
 	if os.RemoveAll(own) == nil {
 		return nil
 	}
 	root, err := os.OpenRoot(own)
+	if passing(err) {
+		return again.remove(own)
+	}
 	if err != nil {
 		return err
 	}
@@ -539,7 +549,7 @@ func removeOwn(own string) error {
 		}
 		return err
 	})
-	if err := errors.Join(root.Close(), os.RemoveAll(own)); err != nil {
+	if err := errors.Join(root.Close(), again.remove(own)); err != nil {
 		return errors.Join(err, walked)
 	}
 	return nil

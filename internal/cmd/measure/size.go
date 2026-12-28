@@ -496,7 +496,13 @@ import (
 //
 // Raised by 1 to 13746, by measure, for the package doc's sentence that sends a program's own code to
 // go-proc.
-const Ceiling = 13746
+//
+// Raised by 101 to 13847, by measure, for the removal of the run's own folder on Windows, tried again
+// where a file in it is still held: removeagain.go 64 (the waits, the tries and the two lines it says),
+// removeagain_windows.go 20 (the refusals another process can end), removeagain_other.go 7 (none, off
+// Windows) and testkit.go 10 (Main's doc, 3, removeOwn's, 2, its call for a folder that does not open, 3,
+// and the option's field, 2). 13847 is 5.6% over v0.18.0's 13113.
+const Ceiling = 13847
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

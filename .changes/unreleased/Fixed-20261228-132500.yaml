@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'testkit: on Windows, `Main` and the restore of `Isolate` try again to remove the folder they made where the removal is refused because a file in it is in use, access is denied or a folder is not empty, with waits that grow, 10 s in all. A program that had ended, and that Windows held a moment longer, failed a package whose tests had all passed. The first refusal and the end are said on stderr, with the name of the file and how long it took. A file held past the 10 s is an error as before, and so is any other refusal at once, on every system.'
+time: 2026-12-28T13:25:00.000000+00:00
