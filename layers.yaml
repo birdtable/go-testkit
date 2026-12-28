@@ -11,7 +11,7 @@ packages:
     tests-may: [internal/signalguard]
   - path: internal/homevars
     role: leaf
-    job: testkit's own list of the home, temp and XDG_ names, kept equal to go-proc's
+    job: testkit's own list of the home, temp and XDG_ names, kept equal to go-proc's, and the role of each
     may: []
     tests-may: [., internal/signalguard]
   - path: internal/signalguard

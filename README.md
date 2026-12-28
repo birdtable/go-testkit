@@ -17,6 +17,7 @@ Go tests that can't see your home folder, your git settings or the tokens in you
 ## Features
 
 - One call in `TestMain` gives every test, and every program it starts, a clean environment: its own home, temp folder and git config, and only the variables you let through.
+- Give one child program folders of its own by what they hold (settings, state, cache and so on) with `ChildEnv`, whatever variables name them on the system. Two calls play two machines.
 - Plant fake secrets and fail the test if one shows up in a file, a SQLite file, a zip, a log or a returned error, raw or encoded as hex, base64, URL escapes or UTF-16. The failure never prints the value.
 - Hold your tests, and every process they start, to loopback with `NoNetwork`. The system enforces it (the macOS sandbox, a Linux network namespace), and it's checked before any test runs.
 - Stand-in programs instead of shell scripts: they behave the same on every system and never outlive the test.

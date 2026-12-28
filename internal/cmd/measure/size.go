@@ -487,7 +487,14 @@ import (
 // lookup of a method in the field's package, 32, the constants, one naming os with its reason, 9, and
 // the join of the fields and the docs, 10) and census.go 2, the package doc of what is followed and what
 // is not. 13113 is 0.7% over v0.17.0's 13025.
-const Ceiling = 13113
+//
+// Raised by 241 to 13354, by measure, for ChildEnv, a child's folders by role, which each consumer that
+// starts its program kept a table of its own for, and which on Windows five roles share: childenv.go's
+// imports 12, Role with the table of what names it on each system 28, Env 11, ChildEnv with its example of
+// two machines and the folders it starts from 48, what tells a role and a shared folder 15, Set with
+// its refusals 43, Dir, IsSet and Getenv 38, and Environ with the variables it writes 46. 13354 is 1.8%
+// over v0.18.0's 13113.
+const Ceiling = 13354
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
