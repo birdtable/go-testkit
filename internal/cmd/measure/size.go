@@ -497,12 +497,19 @@ import (
 // Raised by 1 to 13746, by measure, for the package doc's sentence that sends a program's own code to
 // go-proc.
 //
-// Raised by 101 to 13847, by measure, for the removal of the run's own folder on Windows, tried again
+// Raised by 241 to 13987, by measure, for ChildEnv, a child's folders by role, which each consumer that
+// starts its program kept a table of its own for, and which on Windows five roles share: childenv.go's
+// imports 12, Role with the table of what names it on each system 28, Env 11, ChildEnv with its example of
+// two machines and the folders it starts from 48, what tells a role and a shared folder 15, Set with
+// its refusals 43, Dir, IsSet and Getenv 38, and Environ with the variables it writes 46. 13987 is 6.7%
+// over v0.18.0's 13113.
+//
+// Raised by 101 to 14088, by measure, for the removal of the run's own folder on Windows, tried again
 // where a file in it is still held: removeagain.go 64 (the waits, the tries and the two lines it says),
 // removeagain_windows.go 20 (the refusals another process can end), removeagain_other.go 7 (none, off
 // Windows) and testkit.go 10 (Main's doc, 3, removeOwn's, 2, its call for a folder that does not open, 3,
-// and the option's field, 2). 13847 is 5.6% over v0.18.0's 13113.
-const Ceiling = 13847
+// and the option's field, 2). 14088 is 7.4% over v0.18.0's 13113.
+const Ceiling = 14088
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

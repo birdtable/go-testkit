@@ -1,0 +1,3 @@
+kind: Added
+body: 'testkit: `ChildEnv(t)` is the environment of one child with folders of its own, named by role: `Home`, `Config`, `State`, `Data`, `Cache`, `Runtime` and `Temp`. `Set` moves a role, `Dir` says where the child looks, `Getenv` answers a resolver as the child''s own environment would, `IsSet` says whether the test set a role, and `Environ` is what the child is started with. The doc of `Role` has the variables of each role by system: on Windows five of them are one folder, `LOCALAPPDATA`. A `Set` that would move a folder the test set or was given fails the test, and the home is set first, on every system. Two machines are two `ChildEnv` calls.'
+time: 2026-12-28T13:05:00.000000+00:00

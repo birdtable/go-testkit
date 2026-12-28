@@ -7,6 +7,7 @@ package homevars
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -45,9 +46,43 @@ func Under(root string) []string {
 		}
 		env = append(env, k+"="+v)
 	}
-	if halves := Halves(Here); len(halves) == 2 {
-		vol := filepath.VolumeName(profile)
-		env = append(env, halves[0]+"="+vol, halves[1]+"="+profile[len(vol):])
+	return append(env, HalvesOf(Here, profile)...)
+}
+
+// HalvesOf is NAME=value for each of Halves on goos, the two naming the folder profile.
+func HalvesOf(goos, profile string) []string {
+	halves := Halves(goos)
+	if len(halves) != 2 {
+		return nil
 	}
-	return env
+	vol := filepath.VolumeName(profile)
+	return []string{halves[0] + "=" + vol, halves[1] + "=" + profile[len(vol):]}
+}
+
+// Role is one of the folders a program looks for by what it keeps there.
+type Role struct {
+	Name string   // what the folder is for, in one word
+	Vars []string // each of Folders a program finds it by; two roles that hold one name are one folder
+	At   string   // its place beneath the home, by slashes; empty for a folder that is not beneath it
+}
+
+// Roles is each role on goos, the home first and the temp folder last, holding between them every
+// name of Folders. On windows the five between those two each hold LOCALAPPDATA, which a program
+// there reads for all five, so they are one folder. On every other system no two hold one name.
+func Roles(goos string) []Role {
+	home, config, local := []string{"HOME"}, []string{"XDG_CONFIG_HOME"}, []string(nil)
+	at := []string{".config", ".local/state", ".local/share", ".cache", ""}
+	if goos == "windows" {
+		home, config, local = append(home, "USERPROFILE"), append(config, "APPDATA"), []string{"LOCALAPPDATA"}
+		at = slices.Repeat([]string{"AppData/Local"}, len(at))
+	}
+	return []Role{
+		{"home", home, "."},
+		{"config", slices.Concat(config, local), at[0]},
+		{"state", slices.Concat([]string{"XDG_STATE_HOME"}, local), at[1]},
+		{"data", slices.Concat([]string{"XDG_DATA_HOME"}, local), at[2]},
+		{"cache", slices.Concat([]string{"XDG_CACHE_HOME"}, local), at[3]},
+		{"runtime", slices.Concat([]string{"XDG_RUNTIME_DIR"}, local), at[4]},
+		{"temp", []string{"TMPDIR", "TMP", "TEMP"}, ""},
+	}
 }

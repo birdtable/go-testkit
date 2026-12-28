@@ -57,3 +57,33 @@ func TestUnderPointsEachNameBeneathRoot(t *testing.T) {
 		t.Errorf("Under gives %v, a name twice or one more", got)
 	}
 }
+
+// Every variable of Folders is one role's on every system, but LOCALAPPDATA on windows, which the five
+// between the home and the temp folder all hold; and no role holds a name Folders does not.
+//
+// What it costs when this fails: a test moves a program's folder by its role, and the program goes on
+// reading the old one by the name the role leaves out, on a system no host of the tier runs.
+func TestEveryFoldersNameHasItsRole(t *testing.T) {
+	t.Parallel()
+	for _, goos := range []string{"linux", "darwin", "freebsd", "windows"} {
+		held := map[string][]string{}
+		for _, r := range Roles(goos) {
+			for _, k := range r.Vars {
+				held[k] = append(held[k], r.Name)
+			}
+		}
+		for _, k := range Folders(goos) {
+			want := 1
+			if k == "LOCALAPPDATA" {
+				want = 5
+			}
+			if len(held[k]) != want {
+				t.Errorf("on %s %s is held by the roles %v, want %d", goos, k, held[k], want)
+			}
+			delete(held, k)
+		}
+		if len(held) != 0 {
+			t.Errorf("on %s the roles hold %v, which Folders does not", goos, held)
+		}
+	}
+}
