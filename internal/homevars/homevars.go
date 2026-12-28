@@ -82,7 +82,7 @@ func Roles(goos string) []Role {
 		{"state", slices.Concat([]string{"XDG_STATE_HOME"}, local), at[1]},
 		{"data", slices.Concat([]string{"XDG_DATA_HOME"}, local), at[2]},
 		{"cache", slices.Concat([]string{"XDG_CACHE_HOME"}, local), at[3]},
-		{"runtime", slices.Concat([]string{"XDG_RUNTIME_DIR"}, local), at[4]},
-		{"temp", []string{"TMPDIR", "TMP", "TEMP"}, ""},
+		{"runtime", []string{"XDG_RUNTIME_DIR"}, at[4]},
+		{"temp", []string{"TMPDIR", "TEMP"}, ""},
 	}
 }

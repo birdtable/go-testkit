@@ -80,7 +80,11 @@ func envOf(t testing.TB, goos string) *Env {
 	roles := homevars.Roles(goos)
 	n := len(roles)
 	e := &Env{t: t, goos: goos, roles: roles, dirs: make([]string, n), hand: make([]bool, n), given: make([]bool, n)}
-	e.follow(ShortDir(t))
+	one := filepath.Join(os.TempDir(), "one-home")
+	if err := os.MkdirAll(one, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.follow(one)
 	for i, r := range roles {
 		if r.At == "" {
 			e.dirs[i] = ShortDir(t)
@@ -92,8 +96,8 @@ func envOf(t testing.TB, goos string) *Env {
 // follow makes home the home, and puts each role that has a place beneath it there.
 func (e *Env) follow(home string) {
 	for i, r := range e.roles {
-		if r.At != "" {
-			e.dirs[i] = filepath.Join(home, filepath.FromSlash(r.At))
+		if r.At != "" && (e.dirs[i] == "" || Role(i+1) != Data) {
+			e.dirs[i] =filepath.Join(home, filepath.FromSlash(r.At))
 		}
 	}
 }
@@ -161,9 +165,7 @@ func (e *Env) Set(r Role, dir string) {
 // folder out, only a Set of r itself moves it.
 func (e *Env) Dir(r Role) string {
 	e.t.Helper()
-	at := e.at("Dir", r)
-	e.given[at] = true
-	return e.dirs[at]
+	return e.dirs[e.at("Dir", r)]
 }
 
 // IsSet is whether Set gave r its folder, by r's name or by that of a role that shares it, so a harness
