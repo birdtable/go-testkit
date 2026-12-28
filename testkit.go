@@ -344,6 +344,8 @@ func beneath(p, dir string) bool {
 // tests are Isolate's, named as made and not resolved, as Isolate says. A dial a Dials of the run
 // refused fails the run: Main's code is then 1 or more, and its error names each dial. In a process
 // it can tell a link of SelfOnPath started, Main runs nothing, no Before either: code 1, with an error.
+// In the helper of OutsideJobs it does the helper's work alone, and in OutsideJobs' second process its
+// code is 0 only where the test passed there.
 func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 	return run(m, os.Environ(), opts)
 }
@@ -352,6 +354,9 @@ func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	if err := linkedStart(os.Args[0], lookup(start, "PATH")); err != nil {
 		return 1, err
+	}
+	if code, done, err := serveOutside(os.Args); done {
+		return code, err
 	}
 	for _, f := range confOf(opts).before {
 		if code, done, err := f(start); done {
@@ -365,10 +370,16 @@ func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	report := reportPeak(start, os.Args[1:]) // from the environment the process started in: isolate's keeps no peakVar
 	tally := &refusals{}
 	outer := runRefused.Swap(tally)
+	endOutside := beginOutside(start, os.Args)
 	code := m.Run()
+	outsideErr := endOutside(code)
 	runRefused.Store(outer)
 	report()
 	var errs []error
+	if outsideErr != nil {
+		code = max(code, 1)
+		errs = append(errs, outsideErr)
+	}
 	if err := restore(); err != nil {
 		errs = append(errs, fmt.Errorf("the tests ran, and their environment was not put back: %w", err))
 	}

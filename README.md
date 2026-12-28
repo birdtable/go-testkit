@@ -217,6 +217,8 @@ Intel macOS is built and vetted but not tested.
   name the system, as in `NoNetwork("windows")`, to run there with the network open.
 - `RerunKillAt` works on Linux and macOS. Elsewhere it starts nothing and returns an error that matches
   `errors.ErrUnsupported`.
+- `OutsideJobs` works on Windows on a GitHub-hosted runner. Elsewhere it starts nothing and fails the
+  test, with an error that says why.
 - `contain` works on Linux and Windows. See [contain/README.md](contain/README.md).
 
 ## Compared with
