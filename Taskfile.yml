@@ -688,7 +688,18 @@ tasks:
 
   ci-parts:
     internal: true
-    deps: [ci-lint, ci-rest-members, ci-cross, ci-more]
+    deps: [ci-lint, ci-but-lint-parts]
+
+  # ci-but-lint is ci without ci-lint. On ubuntu-latest CI runs these two as a job each, since ci as one job
+  # came near its 10 minutes. ci takes its members from the same ci-but-lint-parts, so none is in one alone.
+  ci-but-lint:
+    cmds:
+      - task: verify-modules
+      - task: ci-but-lint-parts
+
+  ci-but-lint-parts:
+    internal: true
+    deps: [ci-rest-members, ci-cross, ci-more]
 
   # ci's four parts, which CI runs as jobs on Windows, where one is over the time budget: ci-lint holds
   # golangci-lint's members; ci-cross the vet and build members for linux, darwin and windows (CROSS=main);
@@ -759,11 +770,26 @@ tasks:
   # members at a time. TOOLS are the pinned tools two of its members run at once, and LINT says whether
   # golangci-lint is one: ci-members builds each first, one at a time, since two go tool -n runs of one
   # tool that is not built yet race, and the loser is handed "DO NOT USE - invalid binary cache entry".
+  # The members then run under TASK_EXE, the task program that runs ci-members itself: the release binary in
+  # CI, and for go tool -modfile=tools/task.mod task the one go tool built. A go tool line there would build
+  # task from source in every job, 51 s on ubuntu-latest, with the release binary already on PATH.
   ci-checks:
-    desc: 'the checks job on Linux: task ci'
+    desc: 'the checks job on Linux arm64: task ci'
     cmds:
       - task: ci-members
         vars: {JOB: ci, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
+
+  ci-checks-lint-all:
+    desc: 'the lint of every module in the checks job on ubuntu-latest: task ci-lint'
+    cmds:
+      - task: ci-members
+        vars: {JOB: ci-lint, TOOLS: '', LINT: 'true'}
+
+  ci-checks-but-lint:
+    desc: 'the checks job on ubuntu-latest but its lint: task ci-but-lint'
+    cmds:
+      - task: ci-members
+        vars: {JOB: ci-but-lint, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'false'}
 
   ci-checks-lint:
     desc: 'the lint of the root and taskfile in the checks job on Windows: task ci-lint-root'
@@ -809,4 +835,4 @@ tasks:
         cmd: go tool -modfile=tools/{{.ITEM}}.mod -n {{.ITEM}}
       - cmd: CGO_ENABLED=0 go tool -modfile=tools/golangci-lint.mod -n golangci-lint
         if: '{{eq .LINT "true"}}'
-      - go tool -modfile=tools/task.mod task --output=prefixed --concurrency 3 {{.JOB}}
+      - '"{{.TASK_EXE}}" --output=prefixed --concurrency 3 {{.JOB}}'
