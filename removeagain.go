@@ -60,5 +60,5 @@ func (r removal) remove(own string) error {
 // say writes one line of the removal. A write that fails changes nothing: the removal's own error is
 // the one Main returns.
 func (r removal) say(format string, args ...any) {
-	_, _ = fmt.Fprintf(r.said, "testkit: "+format+"\n", args...)
+	_, _ = fmt.Fprintf(r.said, "testkit: "+format+"\n", args...) //nolint:errcheck // as the doc says: the removal's own error is the one returned
 }

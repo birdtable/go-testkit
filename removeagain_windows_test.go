@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,11 +19,11 @@ func holdAlone(t *testing.T, name string) (let func(), err error) {
 	t.Helper()
 	p, err := syscall.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the name %q: %w", name, err)
 	}
 	h, err := syscall.CreateFile(p, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_BACKUP_SEMANTICS, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("opening %s alone: %w", name, err)
 	}
 	let = sync.OnceFunc(func() {
 		if err := syscall.CloseHandle(h); err != nil {
@@ -70,7 +71,7 @@ func runHeld(t *testing.T, held string, until int) *heldRun {
 
 // lines is each line the removal said.
 func (h *heldRun) lines() []string {
-	return strings.Split(strings.TrimSuffix(h.countedWaits.said.String(), "\n"), "\n")
+	return strings.Split(strings.TrimSuffix(h.said.String(), "\n"), "\n")
 }
 
 // TestMainRemovesWhatIsLetGoAfterItsFirstTryAndSaysSo: on Windows a file in the run's folder, or the
@@ -81,8 +82,8 @@ func (h *heldRun) lines() []string {
 // What it costs when this fails: a package whose tests all passed fails on a program that had ended and
 // that Windows held a moment longer, as a run did on a gragas.exe; or it passes late and nobody can see why.
 func TestMainRemovesWhatIsLetGoAfterItsFirstTryAndSaysSo(t *testing.T) { //nolint:paralleltest // serial: run clears the process's environment, which every test reads; its restore puts it back
-	for _, tc := range []struct{ name, held string }{{"a file", "held.exe"}, {"the folder itself", "."}} {
-		t.Run(tc.name, func(t *testing.T) { //nolint:paralleltest // serial: as above
+	for _, tc := range []struct{ name, held string }{{"a file", "held.exe"}, {"the folder itself", "."}} { //nolint:paralleltest // serial: as above, each row runs run
+		t.Run(tc.name, func(t *testing.T) {
 			h := runHeld(t, tc.held, 2)
 			if h.code != 0 || h.err != nil {
 				t.Errorf("run: code %d, %v, want 0 and no error", h.code, h.err)
