@@ -83,14 +83,15 @@ func TestOutsideJobsGoesOnInAProcessNoJobHolds(t *testing.T) {
 }
 
 // startSuspended starts this test binary suspended, with flags too, and gives a handle that may ask
-// about it. It never runs, and is killed when t ends.
+// about it. It never runs, and is killed when t ends, by the cleanup alone: t.Context() ends just before
+// the cleanups run, so a child started with it is killed by exec too, and Windows refuses the later kill.
 func startSuspended(t *testing.T, flags uint32) syscall.Handle {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), self, "-test.run=^$") //nolint:gosec // G204: this test binary, which never runs
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), self, "-test.run=^$") //nolint:gosec // G204: this test binary, which never runs
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createSuspended | flags}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting a suspended child: %v", err)

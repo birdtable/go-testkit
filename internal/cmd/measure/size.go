@@ -503,7 +503,13 @@ import (
 // two machines and the folders it starts from 48, what tells a role and a shared folder 15, Set with
 // its refusals 43, Dir, IsSet and Getenv 38, and Environ with the variables it writes 46. 13987 is 6.7%
 // over v0.18.0's 13113.
-const Ceiling = 13987
+//
+// Raised by 101 to 14088, by measure, for the removal of the run's own folder on Windows, tried again
+// where a file in it is still held: removeagain.go 64 (the waits, the tries and the two lines it says),
+// removeagain_windows.go 20 (the refusals another process can end), removeagain_other.go 7 (none, off
+// Windows) and testkit.go 10 (Main's doc, 3, removeOwn's, 2, its call for a folder that does not open, 3,
+// and the option's field, 2). 14088 is 7.4% over v0.18.0's 13113.
+const Ceiling = 14088
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.
