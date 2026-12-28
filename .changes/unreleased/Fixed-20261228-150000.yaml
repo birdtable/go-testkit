@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'testkit: `OutsideJobs` starts its second process in about a second on a GitHub-hosted runner, and took 7 seconds at the slowest beside a whole run, where v0.19.0 took 18 seconds and more, and up to a minute beside a whole run. PowerShell now asks Windows for the process by a class that is built in, and loads no module for it.'
+time: 2026-12-28T15:00:00.000000+00:00

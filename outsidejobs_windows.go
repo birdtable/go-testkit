@@ -54,11 +54,11 @@ const (
 // outsidePipe starts each pipe's name; a random id ends it.
 const outsidePipe = `\\.\pipe\testkit-outside-`
 
-// outsideLine carries the helper's command line to outsideScript, which reads it as a value, so no
-// part of it is PowerShell's to read. The script prints WMI's own return value, 0 for a process made.
+// outsideLine gives outsideScript the helper's command line as a value, so none of it is PowerShell's to read.
+// The script prints WMI's return value, 0 for a process made. [wmiclass] is built in: it loads no module.
 const (
 	outsideLine   = "TESTKIT_OUTSIDE_LINE"
-	outsideScript = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=$env:` + outsideLine + `}; "made $($r.ReturnValue)"`
+	outsideScript = `$r = ([wmiclass]'Win32_Process').Create($env:` + outsideLine + `); "made $($r.ReturnValue)"`
 	outsideMade   = "made 0"
 )
 

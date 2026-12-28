@@ -36,8 +36,8 @@ type asking struct {
 func (a asking) Name() string                { return a.name }
 func (a asking) Deadline() (time.Time, bool) { return a.deadline, !a.deadline.IsZero() }
 
-// outsideBound is the deadline of a test here that has WMI start the helper: in a whole run on a hosted
-// runner that start alone took 40 to 63 s, and the minute bounded gives was over before it.
+// outsideBound is the deadline of a test here that has WMI start the helper: that start took under a
+// second alone on a hosted runner and up to 7 s beside a whole run, and a loaded runner may take longer.
 const outsideBound = 5 * time.Minute
 
 // outsideRecorded is OutsideJobs asked by t, with t's name and a deadline outsideBound on, on a recorder.
@@ -260,6 +260,19 @@ func TestASecondProcessOfAnotherAccountIsRefused(t *testing.T) {
 	}
 	if err := outsideHere(hex.EncodeToString(sid)); err != nil && strings.Contains(err.Error(), other) {
 		t.Errorf("this account's own SID: %v; want it taken", err)
+	}
+}
+
+// A setting whose length is one above outsideSettingCap is refused by that length, before any of it is
+// read or room is made for it.
+//
+// What it costs when this fails: the helper, which is outside every job, makes room for as much as the
+// four bytes it read say, 4 GiB at most.
+func TestASettingLongerThanItsCapIsRefusedByItsLength(t *testing.T) {
+	t.Parallel()
+	head := binary.LittleEndian.AppendUint32(nil, outsideSettingCap+1)
+	if _, err := readOutsideSetting(bytes.NewReader(head)); err == nil || !strings.Contains(err.Error(), "a setting of 1048577 bytes, and none is above 1048576") {
+		t.Errorf("a setting one byte above the cap: %v; want it refused by its length", err)
 	}
 }
 

@@ -1,0 +1,1 @@
+.	TestMainRemovesWhatIsLetGoAfterItsFirstTryAndSaysSo	windows	On Windows a file in the folder Main made, or the folder, that is held at the first try and let go within the 10 s of waits is removed with no error, and the first refusal and the end are said on stderr, naming it and how long it took.
