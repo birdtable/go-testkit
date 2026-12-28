@@ -341,8 +341,8 @@ func beneath(p, dir string) bool {
 // restores it: an environment it cannot make is an error before any test runs, and one it cannot
 // put back, or a folder it cannot remove, an error after, for TestMain to end on. On Windows a program
 // that has ended can be held a moment longer, so there a removal refused as in use, as denied or as of a
-// folder not empty is tried again, with waits of 10 s in all, and the first refusal and the end are said
-// on stderr; a program a test left running is still that error. The options Keep
+// folder not empty is tried again, at first with no wait and nothing said, then with waits of 10 s in all,
+// the refusal and the end said on stderr; a program a test left running is still that error. The options Keep
 // and Drop change the allow list for the run and its children. Before any of that it runs each
 // Before, in order, on the environment the process started in, and the first that says done ends it
 // with that Before's code and error, with no test run and nothing isolated. The folders it gives the

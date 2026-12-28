@@ -28,8 +28,8 @@ func newRemoval() removal {
 }
 
 // remove removes own, and while the refusal is one passing says a moment can end, waits and removes
-// again until waits is spent. The first such refusal and the end are said, each with the system's
-// error, which names the file. Any other error is returned at once, with no wait.
+// again until waits is spent. The refusal it waits out and the end are said, each with the system's error,
+// which names the file; removeOwn's own first is not. Any other error is returned at once, with no wait.
 func (r removal) remove(own string) error {
 	err := os.RemoveAll(own)
 	if !passing(err) {
