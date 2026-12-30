@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -270,6 +271,25 @@ func TestShardsStaysInOneProcess(t *testing.T) {
 				t.Errorf("code %d, %d children and %d of them ran tests, want 0, %d and none\n%s", r.code, started, n, tc.lists, r.out)
 			}
 		})
+	}
+}
+
+// TestTheWordShardsReadsForContainMountsIsContains: the marker and the word that keep a ContainMounts
+// run in one process are those contain/contain.go declares.
+//
+// What it costs when this fails: Shards splits such a run, and each test that mounts skips in its child,
+// green.
+func TestTheWordShardsReadsForContainMountsIsContains(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("contain/contain.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	word, _ := strings.CutSuffix(containedMounts, ":")
+	for _, want := range []string{"const containVar = " + strconv.Quote(containedVar), "\tpartMounts = " + strconv.Quote(word) + " "} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("contain/contain.go does not hold %q, which Shards reads", want)
+		}
 	}
 }
 
