@@ -6,6 +6,18 @@ import "testing"
 // it. It is an argument and no variable, which a child of the test would inherit.
 const outsideHelperWord = "testkit-outside-jobs-helper"
 
+// outsideSecondWord makes a process of this binary OutsideJobs' second, with the asking account's SID
+// after it; an argument, as outsideHelperWord is.
+const outsideSecondWord = "testkit-outside-jobs-second"
+
+// outsideAsker is the SID that args give OutsideJobs' second process, and whether they are its at all.
+func outsideAsker(args []string) (string, bool) {
+	if n := len(args); n > 2 && args[n-2] == outsideSecondWord {
+		return args[n-1], true
+	}
+	return "", false
+}
+
 // OutsideJobs runs the calling test once more, in a second process of this test binary that no
 // Windows Job Object holds, and fails t unless the test passed there: it is true in that process,
 // where the test goes on, and false in the one that asked, where the test returns. So a test of what

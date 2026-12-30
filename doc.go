@@ -25,7 +25,8 @@
 // the allow list, Drop makes a prefix leak, and GoOffline gives every go a test starts no module
 // proxy, direct fetch, checksum server or toolchain download. NoNetwork holds the test process and
 // its children to loopback on macOS and Linux, and fails the run where it cannot; Dials fails a test
-// whose code swallows a refused dial. A package's test of
+// whose code swallows a refused dial. Shards, given to Main in m's
+// place, splits the tests of a package that cannot be parallel among child processes. A package's test of
 // its own isolation calls Isolated. Build builds a program under test once and runs it; the isolation starts none.
 // One test at the module's root calls RequireMain, which fails each package of the module whose
 // TestMain does not call Main, so no package's tests are left in the person's environment.

@@ -21,10 +21,6 @@ import (
 	"unsafe"
 )
 
-// outsideSecondWord makes a process of this binary OutsideJobs' second, with the asking account's SID
-// after it; an argument, as outsideHelperWord is.
-const outsideSecondWord = "testkit-outside-jobs-second"
-
 // OutsideJobs' bounds: how long the helper has to open its pipes once WMI said it made it, how long it
 // has to end once it was told to, the most kept of what the second process prints, and the most one
 // frame of that and the setting may be.
@@ -113,9 +109,7 @@ func beginOutside(start, args []string) (end func(code int) error) {
 // outsideRunOf is the run of a process that started with the environment start and the arguments args.
 func outsideRunOf(start, args []string) *outsideRun {
 	r := &outsideRun{hosted: lookup(start, "GITHUB_ACTIONS") == "true" && lookup(start, "RUNNER_ENVIRONMENT") == "github-hosted"}
-	if n := len(args); n > 2 && args[n-2] == outsideSecondWord {
-		r.asker = args[n-1]
-	}
+	r.asker, _ = outsideAsker(args)
 	return r
 }
 
