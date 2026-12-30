@@ -509,7 +509,17 @@ import (
 // removeagain_windows.go 20 (the refusals another process can end), removeagain_other.go 7 (none, off
 // Windows) and testkit.go 10 (Main's doc, 3, removeOwn's, 2, its call for a folder that does not open, 3,
 // and the option's field, 2). 14088 is 7.4% over v0.18.0's 13113.
-const Ceiling = 14088
+//
+// Raised by 435 to 14523, by measure, for Shards, which runs the tests of a package that cannot be
+// parallel in several processes under one timeout, and which consumers kept copies of: shards.go 429 (its
+// imports, variables and lines 47, Shards with its doc 33, Run and the order of its refusals 45, the count
+// and what tells a process testkit started 40, the flags that keep a run in one process 33, a child's own
+// Run 16, a run's arguments and deadline 49, one child as a tree with its cap 40, the names and their
+// parts 43, the children's turns and verdict 58, what a child said 25), outsidejobs.go and
+// outsidejobs_windows.go 6 (OutsideJobs' second process told by its arguments on every system), testkit.go
+// 3 (Main's doc and the environment it hands Shards) and doc.go 1, less the 4 of contain's marker, which
+// shards.go has from nonetwork_linux.go. 14523 is 3.1% over v0.19.1's 14088.
+const Ceiling = 14523
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

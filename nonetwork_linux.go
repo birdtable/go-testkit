@@ -205,10 +205,6 @@ func holdsNetAdmin() bool {
 	return data[capNetAdmin/32].effective&(1<<(capNetAdmin%32)) != 0
 }
 
-// containedVar is the contain module's marker of a run inside its containment (contain's containVar),
-// which the tests' environment holds where contain.Contain came before NoNetwork in Main's options.
-const containedVar = "TESTKIT_CONTAINED"
-
 // namespaceRefused is why the guard was not set where the system refused to start a namespace with err,
 // uid being the caller's and contained whether contain's marker is in the run's environment. As uid 0
 // a refusal of permission inside contain's containment is the capability it dropped before NoNetwork

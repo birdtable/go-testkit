@@ -22,6 +22,7 @@ Go tests that can't see your home folder, your git settings or the tokens in you
 - Hold your tests, and every process they start, to loopback with `NoNetwork`. The system enforces it (the macOS sandbox, a Linux network namespace), and it's checked before any test runs.
 - Stand-in programs instead of shell scripts: they behave the same on every system and never outlive the test.
 - Start a program you built, or one installed on disk, as a process tree that ends with the test, at its timeout or before the test's deadline: nothing it started is left running.
+- Split a package's slow tests among several processes with `Shards`, when they change the environment or the working folder and so can't run in parallel. It still reads as one `go test` run, with one timeout.
 - Prove a parser's size cap at its exact edge, in bounded memory, for any format.
 - Catch leaked goroutines, leaked open files, and a blocked dial your code swallowed.
 - The root module uses the standard library only.
@@ -175,7 +176,7 @@ then fails with an error that names the address, and an `httptest` server still 
 
 | Package | What it does |
 |---|---|
-| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), and plants and probes for what a system won't allow (`Link`, `Modes`, `Socket`). |
+| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), a split of the tests among child processes (`Shards`), and plants and probes for what a system won't allow (`Link`, `Modes`, `Socket`). |
 | [`canary`](https://pkg.go.dev/github.com/birdtable/go-testkit/canary) | Plants fake secrets and fails the test if one reaches a file, a zip, a stream or a returned value. |
 | [`sizecap`](https://pkg.go.dev/github.com/birdtable/go-testkit/sizecap) | Proves a parser takes exactly its cap and rejects one byte more. |
 | [`fake`](https://pkg.go.dev/github.com/birdtable/go-testkit/fake) | Builds a stand-in program that prints, writes, runs and exits as told. |
@@ -220,6 +221,7 @@ Intel macOS is built and vetted but not tested.
   `errors.ErrUnsupported`.
 - `OutsideJobs` works on Windows on a GitHub-hosted runner. Elsewhere it starts nothing and fails the
   test, with an error that says why.
+- `Shards` works on every system. A run with coverage, a profile, `-bench` or `-fuzz`, or under `contain.ContainMounts`, stays in one process.
 - `contain` works on Linux and Windows. See [contain/README.md](contain/README.md).
 
 ## Compared with

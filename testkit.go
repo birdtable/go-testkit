@@ -350,7 +350,8 @@ func beneath(p, dir string) bool {
 // refused fails the run: Main's code is then 1 or more, and its error names each dial. In a process
 // it can tell a link of SelfOnPath started, Main runs nothing, no Before either: code 1, with an error.
 // In the helper of OutsideJobs it does the helper's work alone, and in OutsideJobs' second process its
-// code is 0 only where the test passed there.
+// code is 0 only where the test passed there. Shards, given in m's place, splits the tests among
+// child processes.
 func Main(m interface{ Run() int }, opts ...Option) (int, error) {
 	return run(m, os.Environ(), opts)
 }
@@ -376,7 +377,9 @@ func run(m interface{ Run() int }, start []string, opts []Option) (int, error) {
 	tally := &refusals{}
 	outer := runRefused.Swap(tally)
 	endOutside := beginOutside(start, os.Args)
+	outerStart := startNow.Swap(&start)
 	code := m.Run()
+	startNow.Store(outerStart)
 	outsideErr := endOutside(code)
 	runRefused.Store(outer)
 	report()
