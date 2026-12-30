@@ -206,8 +206,9 @@ func TestAnUnreadableNetworkNamespaceLinkRefusesTheGuard(t *testing.T) {
 }
 
 // Planted failure: a containedVar that drifts from contain's containVar leaves a uid 0 caller that put
-// contain first told of a seccomp profile, and the order unsaid. Risk: none; a file of the repository
-// is read.
+// contain first told of a seccomp profile, and the order unsaid; one, or a containedMounts, that drifts
+// has Shards split a ContainMounts run, whose tests that mount then skip. Risk: none; a file of the
+// repository is read.
 func TestTheContainMarkerNoNetworkReadsIsContainsOwn(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile("contain/contain.go")
@@ -216,6 +217,10 @@ func TestTheContainMarkerNoNetworkReadsIsContainsOwn(t *testing.T) {
 	}
 	if want := "const containVar = " + strconv.Quote(containedVar) + "\n"; !strings.Contains(string(b), want) {
 		t.Errorf("contain/contain.go does not hold %q: NoNetwork's containedVar is not contain's marker", want)
+	}
+	word, _ := strings.CutSuffix(containedMounts, ":")
+	if want := "\tpartMounts = " + strconv.Quote(word) + " "; !strings.Contains(string(b), want) {
+		t.Errorf("contain/contain.go does not hold %q: Shards' containedMounts is not contain's word", want)
 	}
 }
 

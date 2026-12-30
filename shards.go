@@ -66,10 +66,17 @@ var startNow atomic.Pointer[[]string] //nolint:gochecknoglobals // what Main rea
 //
 // The tests run in this process, by m.Run alone, where one child would do or the run is of another
 // kind: at 1; with fewer than two tests to run; for a -run or a -skip that names subtests, with a
-// slash; for -list, -bench, -fuzz, -trace and each profile; and for a binary built with -cover, whose
-// counts one process writes. So they do in each process testkit started: a child of Shards, a Rerun's
-// child and OutsideJobs' second process.
+// slash; for -list, -bench, -fuzz, -trace and each profile; for a binary built with -cover, whose
+// counts one process writes; and under contain.ContainMounts, as no process its tests start may mount.
+// So they do in each process testkit started: a child of Shards, a Rerun's child and OutsideJobs'
+// second process. Under contain.Contain the children share one containment, so a test that signals
+// every process it may ends them all, and the run is red.
 func Shards(n int, m interface{ Run() int }) interface{ Run() int } { return sharded{n: n, m: m} }
+
+// containedVar is the contain module's marker of a run inside its containment (contain's containVar),
+// which the environment a run started in holds where contain.Contain came first in Main's options, and
+// containedMounts what its value begins with in the tests of a contain.ContainMounts run.
+const containedVar, containedMounts = "TESTKIT_CONTAINED", "mounts:"
 
 // sharded is what Shards gives Main.
 type sharded struct {
@@ -97,7 +104,7 @@ func (s sharded) Run() int {
 		return shardsFailed(err)
 	}
 	picks, ok := shardPicks()
-	if n == 1 || !ok {
+	if n == 1 || !ok || strings.HasPrefix(lookup(*now, containedVar), containedMounts) {
 		return s.m.Run()
 	}
 	r, end, err := newShardRun(*now)

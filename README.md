@@ -221,7 +221,7 @@ Intel macOS is built and vetted but not tested.
   `errors.ErrUnsupported`.
 - `OutsideJobs` works on Windows on a GitHub-hosted runner. Elsewhere it starts nothing and fails the
   test, with an error that says why.
-- `Shards` works on every system. A run with coverage, a profile, `-bench` or `-fuzz` stays in one process.
+- `Shards` works on every system. A run with coverage, a profile, `-bench` or `-fuzz`, or under `contain.ContainMounts`, stays in one process.
 - `contain` works on Linux and Windows. See [contain/README.md](contain/README.md).
 
 ## Compared with

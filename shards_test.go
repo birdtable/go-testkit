@@ -213,12 +213,12 @@ func TestShardsFailsAChildThatEndsBeforeItsTestsReturned(t *testing.T) {
 }
 
 // TestShardsStaysInOneProcess: with TESTKIT_SHARDS at 1, fewer than two tests to run, a -run or a -skip
-// with a slash, -list, -bench, -fuzz, a trace, each profile and a binary built with -cover, with no
-// profile asked for, no child of Shards runs a test. One is started at all only to list the tests, where
+// with a slash, -list, -bench, -fuzz, a trace, each profile, a binary built with -cover, with no
+// profile asked for, and contain's marker of a ContainMounts run, no child of Shards runs a test. One is started at all only to list the tests, where
 // how many there are decides it.
 //
 // What it costs when this fails: a profile or a coverage figure is of one child, or of none, and reads
-// as the run's.
+// as the run's; and under ContainMounts each test that mounts skips in its child, and the run is green.
 func TestShardsStaysInOneProcess(t *testing.T) {
 	t.Parallel()
 	covered, err := shardsCoverBinary()
@@ -249,6 +249,7 @@ func TestShardsStaysInOneProcess(t *testing.T) {
 		"memprofile":        {args: []string{"-test.memprofile=" + filepath.Join(dir, "mem")}},
 		"blockprofile":      {args: []string{"-test.blockprofile=" + filepath.Join(dir, "block")}},
 		"mutexprofile":      {args: []string{"-test.mutexprofile=" + filepath.Join(dir, "mutex")}},
+		"mounts":            {env: "TESTKIT_CONTAINED=mounts:pid:[1]"},
 		"cover":             {bin: covered},
 		"coverprofile":      {bin: covered, args: []string{"-test.coverprofile=" + filepath.Join(dir, "cover")}},
 	} {
