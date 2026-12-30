@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/birdtable/go-testkit"
+	"github.com/birdtable/go-testkit/internal/signalguard"
 	"github.com/birdtable/go-testkit/testdata/shards"
 )
 
@@ -25,11 +26,16 @@ type started struct {
 }
 
 func TestMain(m *testing.M) {
+	_, child := os.LookupEnv("TESTKIT_SHARD_CHILD")
+	if !child { // a child's parent has asked
+		if err := signalguard.Check(); err != nil {
+			panic(err)
+		}
+	}
 	if slices.Contains(os.Args, "-test.list=.") {
 		// No newline ends it, so the first name listed is lost to a reader that does not look past it.
 		fmt.Print("TestMain sets up")
 	}
-	_, child := os.LookupEnv("TESTKIT_SHARD_CHILD")
 	line, err := json.Marshal(started{os.Getpid(), os.Getppid(), child, os.Args[1:]})
 	if err != nil {
 		panic(err)
@@ -47,7 +53,8 @@ func TestMain(m *testing.M) {
 	if os.Getenv("SHARDS_DO") == "no main" {
 		os.Exit(testkit.Shards(4, m).Run())
 	}
-	code, err := testkit.Main(testkit.Shards(4, m), testkit.Keep("SHARDS_LOG", "SHARDS_DO"))
+	// The last is how go hands a fuzz worker its pipes on Windows. Main does not keep it by itself.
+	code, err := testkit.Main(testkit.Shards(4, m), testkit.Keep("SHARDS_LOG", "SHARDS_DO", "GO_TEST_FUZZ_WORKER_HANDLES"))
 	if err != nil {
 		panic(err)
 	}
