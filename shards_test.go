@@ -214,7 +214,8 @@ func TestShardsFailsAChildThatEndsBeforeItsTestsReturned(t *testing.T) {
 
 // TestShardsStaysInOneProcess: with TESTKIT_SHARDS at 1, fewer than two tests to run, a -run or a -skip
 // with a slash, -list, -bench, -fuzz, a trace, each profile and a binary built with -cover, with no
-// profile asked for, no child of Shards runs a test.
+// profile asked for, no child of Shards runs a test. One is started at all only to list the tests, where
+// how many there are decides it.
 //
 // What it costs when this fails: a profile or a coverage figure is of one child, or of none, and reads
 // as the run's.
@@ -232,11 +233,12 @@ func TestShardsStaysInOneProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
 		bin, env string
 		args     []string
+		lists    int
 	}{
 		"at 1":              {env: shardsVar + "=1"},
-		"one test":          {args: []string{"-test.run=^TestA$"}},
-		"no test":           {args: []string{"-test.run=^TestNone$"}},
-		"all but one":       {args: []string{"-test.run=^Test[AB]$", "-test.skip=B"}},
+		"one test":          {args: []string{"-test.run=^TestA$"}, lists: 1},
+		"no test":           {args: []string{"-test.run=^TestNone$"}, lists: 1},
+		"all but one":       {args: []string{"-test.run=^Test[AB]$", "-test.skip=B"}, lists: 1},
 		"a subtest":         {args: []string{"-test.run=Test/sub"}},
 		"a skipped subtest": {args: []string{"-test.skip=TestD/sub"}},
 		"list":              {args: []string{"-test.list=."}},
@@ -257,8 +259,14 @@ func TestShardsStaysInOneProcess(t *testing.T) {
 				bin = tc.bin
 			}
 			r := runShards(t, []string{tc.env}, append([]string{bin}, tc.args...))
-			if n := len(r.children()); r.code != 0 || n != 0 {
-				t.Errorf("code %d and %d children that ran tests, want 0 and none\n%s", r.code, n, r.out)
+			started := 0
+			for _, p := range r.processes {
+				if p.Child {
+					started++
+				}
+			}
+			if n := len(r.children()); r.code != 0 || n != 0 || started != tc.lists {
+				t.Errorf("code %d, %d children and %d of them ran tests, want 0, %d and none\n%s", r.code, started, n, tc.lists, r.out)
 			}
 		})
 	}
