@@ -61,6 +61,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("SHARDS_DO") == "swallow" {
 		code = 0
 	}
+	if child && os.Getenv("SHARDS_DO") == "linger" && !slices.Contains(os.Args, "-test.list=.") {
+		time.Sleep(45 * time.Second) // a cleanup that hangs, and that ends by itself where nothing ends it
+	}
 	os.Exit(code)
 }
 

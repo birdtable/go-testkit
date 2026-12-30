@@ -398,6 +398,26 @@ func TestShardsHoldsTheWholeRunToOneTimeout(t *testing.T) {
 	}
 }
 
+// TestShardsEndsAChildThatHangsAfterItsTests: a child whose tests passed and whose TestMain then hangs,
+// where go test's own timeout has stopped, is ended 10 s past the run's -timeout, and the run is red
+// with that child's tests named.
+//
+// What it costs when this fails: a cleanup that hangs holds the run until something outside kills it,
+// and nothing says which tests it was.
+func TestShardsEndsAChildThatHangsAfterItsTests(t *testing.T) {
+	t.Parallel()
+	r := shardsOf(t, "linger", "-test.v", "-test.timeout=15s", "-test.run=^TestC$|^TestD$")
+	if r.code != 1 || strings.Contains(r.out, "panic: test timed out") {
+		t.Errorf("code %d, want 1 with no timeout of go test's own\n%s", r.code, r.out)
+	}
+	for _, name := range []string{"TestC", "TestD"} {
+		why := "a child of Shards failed: it was ended: still running 10s past the run's -timeout of 15s; its tests: " + name + "\n"
+		if !strings.Contains(r.out, "--- PASS: "+name+" ") || !strings.Contains(r.out, why) {
+			t.Errorf("%s did not pass in a child that was then ended and named\n%s", name, r.out)
+		}
+	}
+}
+
 // TestShardsHandsTheRunsFlagsToItsChildren: -skip, -count and -short hold in the children, -shuffle on
 // gives them all one seed, no child writes go test's log file, and a flag of the caller's and the
 // arguments after -- reach each child behind which its own -test.run still holds.
