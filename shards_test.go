@@ -23,7 +23,7 @@ const shardsPackage = "./testdata/shards"
 
 // shardedNames is each test, example and fuzz target of it, in its order.
 var shardedNames = []string{ //nolint:gochecknoglobals // the fixture's own names
-	"TestSame", "TestA", "TestB", "TestC", "TestTheHelperRunsOnlyWhenRerun", "TestD", "TestE", "FuzzSeeds", "ExampleOne",
+	"TestSame", "TestA", "TestB", "TestC", "TestTheHelperRunsOnlyWhenRerun", "TestD", "TestE", "FuzzSeeds", "ExampleCovered",
 }
 
 // shardsBinary and shardsCoverBinary build it once, in a folder Main's restore removes.

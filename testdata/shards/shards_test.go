@@ -119,7 +119,7 @@ func BenchmarkNothing(b *testing.B) {
 	}
 }
 
-func ExampleOne() {
-	fmt.Println("one")
-	// Output: one
+func ExampleCovered() {
+	fmt.Println(shards.Covered())
+	// Output: 1
 }
