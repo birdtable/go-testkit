@@ -690,8 +690,9 @@ tasks:
     internal: true
     deps: [ci-lint, ci-but-lint-parts]
 
-  # ci-but-lint is ci without ci-lint. On ubuntu-latest CI runs these two as a job each, since ci as one job
-  # came near its 10 minutes. ci takes its members from the same ci-but-lint-parts, so none is in one alone.
+  # ci-but-lint is ci without ci-lint. On ubuntu-latest CI runs it as one job and ci-lint as its two, since
+  # ci as one job came near its 10 minutes. ci takes its members from the same ci-but-lint-parts, so none
+  # is in one alone.
   ci-but-lint:
     cmds:
       - task: verify-modules
@@ -706,7 +707,8 @@ tasks:
   # ci-more those members for MORE_SYSTEMS and linux/mips64le (CROSS=more); ci-rest the others,
   # verify-modules first and by itself. They have no desc, so task --list leaves them out. A new member
   # of ci goes into ci-lint, ci-cross, ci-more or ci-rest-members. ci-lint is two
-  # jobs, ci-lint-root and ci-lint-more: as one, the Windows arm64 job ran past its 10 minutes.
+  # jobs, ci-lint-root and ci-lint-more, on Windows and on ubuntu-latest: as one, the Windows arm64 job ran
+  # past its 10 minutes, and ubuntu-latest's came near them.
   ci-lint:
     deps: [ci-lint-root, ci-lint-more]
 
@@ -779,12 +781,6 @@ tasks:
       - task: ci-members
         vars: {JOB: ci, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'true'}
 
-  ci-checks-lint-all:
-    desc: 'the lint of every module in the checks job on ubuntu-latest: task ci-lint'
-    cmds:
-      - task: ci-members
-        vars: {JOB: ci-lint, TOOLS: '', LINT: 'true'}
-
   ci-checks-but-lint:
     desc: 'the checks job on ubuntu-latest but its lint: task ci-but-lint'
     cmds:
@@ -792,13 +788,13 @@ tasks:
         vars: {JOB: ci-but-lint, TOOLS: actionlint apidiff changie gitleaks go-licenses, LINT: 'false'}
 
   ci-checks-lint:
-    desc: 'the lint of the root and taskfile in the checks job on Windows: task ci-lint-root'
+    desc: 'the lint of the root and taskfile in the checks job on ubuntu-latest and Windows: task ci-lint-root'
     cmds:
       - task: ci-members
         vars: {JOB: ci-lint-root, TOOLS: '', LINT: 'true'}
 
   ci-checks-lint-more:
-    desc: 'the lint of contain and gate in the checks job on Windows: task ci-lint-more'
+    desc: 'the lint of contain and gate in the checks job on ubuntu-latest and Windows: task ci-lint-more'
     cmds:
       - task: ci-members
         vars: {JOB: ci-lint-more, TOOLS: '', LINT: 'true'}
