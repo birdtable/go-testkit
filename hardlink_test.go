@@ -55,6 +55,14 @@ func TestAHardLinkToASymbolicLinkFailsTheTestNamingBoth(t *testing.T) {
 	if _, err := os.Lstat(link); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a symbolic link as the target planted a link: %v", err)
 	}
+	// The look comes before the skip, so the test fails where no hard link is made too.
+	refused := record(t, func(tb testing.TB) {
+		tb.Helper()
+		plantHard(tb, errors.New("refused"), target, link)
+	})
+	if refused.skipped != "" || !strings.Contains(refused.failed, "is a symbolic link") {
+		t.Errorf("with the probe refused: skipped with %q and failed with %q, want the failure and no skip", refused.skipped, refused.failed)
+	}
 }
 
 // With the probe refused, HardLink skips with its message and plants nothing. The refused case runs on

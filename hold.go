@@ -31,7 +31,7 @@ func HoldRead(t testing.TB) (path string, release func()) {
 // holdWith is HoldRead with mk, the system's holdRead, making the hold in a folder of t's own.
 func holdWith(t testing.TB, mk func(dir string) (string, func() error, error)) (string, func()) {
 	t.Helper()
-	path, let, err := mk(t.TempDir())
+	path, let, err := mk(ownDir(t))
 	switch {
 	case errors.Is(err, errors.ErrUnsupported):
 		t.Skip(NoHold)

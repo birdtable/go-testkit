@@ -250,3 +250,95 @@ func TestAFileLeftOpenInTempDirsFolderIsReported(t *testing.T) {
 		t.Errorf("with the file closed, want nothing:\n%s", got)
 	}
 }
+
+// A file left open in TempDir's second folder is reported, and once: one look covers every folder.
+//
+// What it costs when this fails: a leak in any folder but the first passes, or each folder's look
+// reports it again.
+func TestAFileLeftOpenInTempDirsSecondFolderIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	e := ends(t)
+	TempDir(e)
+	left := create(t, filepath.Join(TempDir(e), "left"))
+	defer shut(t, left)
+	want := left.Name() + " is still open when its test ends"
+	if got := e.atEnd(); !strings.Contains(got, want) || stillOpen(got) != 1 {
+		t.Errorf("with %s left open, want the one report that says %q:\n%s", left.Name(), want, got)
+	}
+}
+
+// A folder testkit makes for itself, before the test's first TempDir, holds the look's place: a close
+// registered after it counts, as testing removes every folder after that close.
+//
+// What it costs when this fails: a test that plants a link, then a fixture, then asks for a folder is
+// red for a file its fixture closes.
+func TestATestkitFolderMadeFirstHoldsTheLooksPlace(t *testing.T) {
+	t.Parallel()
+	Links(t)
+	for name, first := range map[string]func(testing.TB){
+		"Link": func(tb testing.TB) {
+			Link(tb, "target", filepath.Join(t.TempDir(), "link"))
+		},
+		"Links": Links,
+		"HardLink": func(tb testing.TB) {
+			dir := t.TempDir()
+			shut(t, create(t, filepath.Join(dir, "target")))
+			HardLink(tb, filepath.Join(dir, "target"), filepath.Join(dir, "link"))
+		},
+		"KeepsModes": func(tb testing.TB) { KeepsModes(tb) },
+		"HoldRead":   func(tb testing.TB) { HoldRead(tb) },
+		"Isolated":   Isolated,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := ends(t)
+			first(e)
+			var held *os.File
+			e.Cleanup(func() { shut(t, held) })
+			held = create(t, filepath.Join(TempDir(e), "held"))
+			if got := e.atEnd(); got != "" {
+				t.Errorf("with %s first and the file closed by a later cleanup, want nothing:\n%s", name, got)
+			}
+		})
+	}
+}
+
+// A call after the look has run, as one in a cleanup is, starts a new look.
+//
+// What it costs when this fails: a file left open in a folder a cleanup asked for is never reported.
+func TestATempDirAfterTheLookIsLookedAtToo(t *testing.T) {
+	t.Parallel()
+	e := ends(t)
+	TempDir(e)
+	if got := e.atEnd(); got != "" {
+		t.Fatalf("with nothing open, want nothing:\n%s", got)
+	}
+	e.cleanups = nil // they have run
+	left := create(t, filepath.Join(TempDir(e), "left"))
+	defer shut(t, left)
+	if got := e.atEnd(); stillOpen(got) != 1 {
+		t.Errorf("with %s left open after the look, want one report:\n%s", left.Name(), got)
+	}
+}
+
+// unkeyed is an ending no map takes as a key.
+type unkeyed struct {
+	*ending
+	_ []byte
+}
+
+// A testing.TB that cannot be a map's key does not panic, and each of its folders is looked at.
+//
+// What it costs when this fails: a consumer's wrapper of testing.T that holds a slice panics in
+// TempDir.
+func TestATempDirOfATBThatIsNoMapKeyIsLookedAt(t *testing.T) {
+	t.Parallel()
+	e := ends(t)
+	u := unkeyed{ending: e}
+	for range 2 {
+		defer shut(t, create(t, filepath.Join(TempDir(u), "left")))
+	}
+	if got := e.atEnd(); stillOpen(got) != 2 {
+		t.Errorf("with a file left open in each of two folders, want two reports:\n%s", got)
+	}
+}

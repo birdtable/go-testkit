@@ -35,7 +35,7 @@ func Modes(t testing.TB) {
 // that is no answer about mode bits.
 func KeepsModes(t testing.TB) bool {
 	t.Helper()
-	name := filepath.Join(t.TempDir(), "mode")
+	name := filepath.Join(ownDir(t), "mode")
 	if err := os.WriteFile(name, nil, 0o600); err != nil {
 		t.Fatalf("the mode probe could not make its file: %v", err)
 	}

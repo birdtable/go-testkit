@@ -37,7 +37,7 @@ func Isolated(t testing.TB) {
 	if checked < len(homes()) {
 		t.Fatalf("checked %d names Isolate set, fewer than the %d homes it points into its folder", checked, len(homes()))
 	}
-	if dir := t.TempDir(); !beneath(dir, made) {
+	if dir := ownDir(t); !beneath(dir, made) {
 		t.Errorf("t.TempDir is %s, outside %s", dir, made)
 	}
 	read := 0
