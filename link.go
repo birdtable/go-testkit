@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -91,5 +92,8 @@ func targetPath(target, link string) (string, error) {
 		return at, nil
 	}
 	wd, err := os.Getwd()
-	return wd + string(os.PathSeparator) + at, err
+	if err != nil {
+		return "", fmt.Errorf("the working folder could not be read: %w", err)
+	}
+	return wd + string(os.PathSeparator) + at, nil
 }

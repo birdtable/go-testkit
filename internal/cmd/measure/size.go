@@ -519,7 +519,11 @@ import (
 // outsidejobs_windows.go 6 (OutsideJobs' second process told by its arguments on every system), testkit.go
 // 3 (Main's doc and the environment it hands Shards) and doc.go 1, less the 4 of contain's marker, which
 // shards.go has from nonetwork_linux.go. 14523 is 3.1% over v0.19.1's 14088.
-const Ceiling = 14523
+//
+// Raised by 71 to 14594, by measure, for SetTemp, which sets every temp name of a test (settemp.go,
+// 24), and for Link's look at the end of a test for a folder made after its link (link.go, 47). 14594
+// is 0.5% over 14523.
+const Ceiling = 14594
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

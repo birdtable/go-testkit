@@ -20,7 +20,7 @@ func (e *endTB) Cleanup(f func()) { e.cleanups = append(e.cleanups, f) }
 
 func (e *endTB) TempDir() string {
 	if e.temp == "" {
-		dir, err := os.MkdirTemp(e.recorder.TB.TempDir(), "end")
+		dir, err := os.MkdirTemp(e.recorder.TempDir(), "end")
 		if err != nil {
 			e.Fatalf("the folder could not be made: %v", err)
 		}
@@ -71,6 +71,7 @@ func TestALinkMadeBeforeItsFolderFailsTheTestAtItsEnd(t *testing.T) {
 			var link, want string
 			var end *endTB
 			r := record(t, func(tb testing.TB) {
+				tb.Helper()
 				end = &endTB{recorder: tb.(*recorder)}
 				dir := end.TempDir()
 				target := filepath.Join(dir, "target")

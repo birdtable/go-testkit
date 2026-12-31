@@ -10,8 +10,7 @@ import (
 //
 // What it costs when this fails: a test that moves the temp folder moves it on one system alone, and
 // passes or fails there for another reason than it says.
-func TestSetTempSetsEveryTempNameAndTheTestsEndPutsThemBack(t *testing.T) {
-	// serial: the temp variables are the process's.
+func TestSetTempSetsEveryTempNameAndTheTestsEndPutsThemBack(t *testing.T) { //nolint:paralleltest // serial: SetTemp sets the process's temp variables, which every test reads
 	names := []string{"TMPDIR", "TMP", "TEMP"}
 	read := func() (got []string) {
 		for _, k := range names {

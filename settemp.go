@@ -1,7 +1,6 @@
 package testkit
 
 import (
-	"runtime"
 	"testing"
 
 	"github.com/birdtable/go-testkit/internal/homevars"
@@ -14,7 +13,7 @@ import (
 // parallel test or one whose parent is.
 func SetTemp(t testing.TB, dir string) {
 	t.Helper()
-	for _, r := range homevars.Roles(runtime.GOOS) {
+	for _, r := range homevars.Roles(homevars.Here) {
 		if r.Name != "temp" {
 			continue
 		}
