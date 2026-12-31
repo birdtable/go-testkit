@@ -32,11 +32,55 @@ func Links(t testing.TB) {
 // is not there, which does not work once a folder has that name. So where nothing is at the target
 // when the link is made, Link looks again when t ends, and a folder there then fails t, on every
 // system. A link to nothing, or to a file made later, passes. A folder that was made and removed
-// again before that look, by the test or by a cleanup registered after this call, is not seen. The look is for the
-// target alone, so a link that was removed before its folder was made fails t too.
+// again before that look, by the test or by a cleanup registered after this call, is not seen. The
+// look is for the target alone, so a link that was removed before its folder was made fails t too.
 func Link(t testing.TB, target, link string) {
 	t.Helper()
 	plant(t, probeLinks(t.TempDir()), target, link)
+}
+
+// noHardLinks is the message of a test skipped for a hard link.
+const noHardLinks = "not measured: this system or its temp folder's disk refuses a hard link, and this test plants one"
+
+// HardLink plants a hard link at link to the file at target, as os.Link does, for t. It first makes
+// one in a temp folder of the test's own: where the system or that folder's disk refuses it, t is
+// skipped and says so. A link that is refused after that fails t, as one between two disks is.
+//
+// A target that is itself a symbolic link fails t on every system, naming both: macOS links the file
+// behind it, and Linux and Windows the symbolic link, so one test would be two different tests.
+func HardLink(t testing.TB, target, link string) {
+	t.Helper()
+	plantHard(t, probeHardLinks(t, t.TempDir()), target, link)
+}
+
+// probeHardLinks makes a file and one hard link to it in dir, a temp folder of the test's own, and is
+// the refusal of that link. A file that cannot be written fails t.
+func probeHardLinks(t testing.TB, dir string) error {
+	t.Helper()
+	file := filepath.Join(dir, "target")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatalf("testkit: the file of the hard link probe could not be written: %v", err)
+	}
+	if err := os.Link(file, filepath.Join(dir, "link")); err != nil {
+		return fmt.Errorf("the hard link probe: %w", err)
+	}
+	return nil
+}
+
+// plantHard is HardLink with the probe's answer given.
+func plantHard(t testing.TB, refused error, target, link string) {
+	t.Helper()
+	// Before the skip, so such a test fails where no hard link is made too. A target that cannot be
+	// looked at is left to os.Link, whose error says why.
+	if fi, err := os.Lstat(target); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		t.Fatalf("testkit: the hard link %s could not be planted: its target %s is a symbolic link, which macOS follows and Linux and Windows do not: name the file itself", link, target)
+	}
+	if refused != nil {
+		t.Skip(noHardLinks)
+	}
+	if err := os.Link(target, link); err != nil {
+		t.Fatalf("the hard link %s could not be planted: %v", link, err)
+	}
 }
 
 // probeLinks makes one link in dir, a temp folder of the test's own, and is the system's refusal of it.

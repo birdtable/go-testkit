@@ -526,7 +526,11 @@ import (
 //
 // Raised by 12 to 14606, by measure, for TempDir, a temp folder with NoOpenFiles on it (openfiles.go,
 // 11), and a line of Link's doc (link.go, 1). 14606 is 0.6% over v0.20.0's 14523.
-const Ceiling = 14606
+//
+// Raised by 55 to 14661, by measure, for HardLink, which plants a hard link or skips (link.go, 44), and
+// SystemTemp, the temp folder's path without a separator at its end (settemp.go, 11). 14661 is 1.0%
+// over v0.20.0's 14523.
+const Ceiling = 14661
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

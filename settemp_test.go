@@ -40,3 +40,15 @@ func TestSetTempSetsEveryTempNameAndTheTestsEndPutsThemBack(t *testing.T) { //no
 		}
 	}
 }
+
+// SystemTemp names the temp folder without the separator that TMPDIR ends in, as macOS's does.
+//
+// What it costs when this fails: a test that asserts the temp folder is not in an output passes on an
+// output that names it.
+func TestSystemTempDropsTheSeparatorAtItsEnd(t *testing.T) { //nolint:paralleltest // serial: SetTemp sets the process's temp variables, which every test reads
+	dir := t.TempDir()
+	SetTemp(t, dir+string(os.PathSeparator))
+	if got := SystemTemp(); got != dir {
+		t.Errorf("SystemTemp() = %q, want %q", got, dir)
+	}
+}

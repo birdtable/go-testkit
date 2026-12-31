@@ -176,7 +176,7 @@ then fails with an error that names the address, and an `httptest` server still 
 
 | Package | What it does |
 |---|---|
-| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), a split of the tests among child processes (`Shards`), and plants and probes for what a system won't allow (`Link`, `Modes`, `Socket`). |
+| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), a split of the tests among child processes (`Shards`), and plants and probes for what a system won't allow (`Link`, `HardLink`, `Modes`, `Socket`). |
 | [`canary`](https://pkg.go.dev/github.com/birdtable/go-testkit/canary) | Plants fake secrets and fails the test if one reaches a file, a zip, a stream or a returned value. |
 | [`sizecap`](https://pkg.go.dev/github.com/birdtable/go-testkit/sizecap) | Proves a parser takes exactly its cap and rejects one byte more. |
 | [`fake`](https://pkg.go.dev/github.com/birdtable/go-testkit/fake) | Builds a stand-in program that prints, writes, runs and exits as told. |
