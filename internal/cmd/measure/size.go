@@ -531,10 +531,10 @@ import (
 // SystemTemp, the temp folder's path without a separator at its end (settemp.go, 11). 14661 is 1.0%
 // over v0.20.0's 14523.
 //
-// Raised by 66 to 14727, by measure, for TempDir's one look a test, at the place testing removes the
-// folders (openfiles.go, 66): TempDir's doc and body, ownDir for the folders testkit makes for itself,
-// and the list of looks. 14727 is 1.4% over v0.20.0's 14523.
-const Ceiling = 14727
+// Raised by 71 to 14732, by measure, for TempDir's one look a test, at the place testing removes the
+// folders (openfiles.go, 71): TempDir's doc and body, ownDir for the folders testkit makes for itself,
+// and the list of looks. 14732 is 1.4% over v0.20.0's 14523.
+const Ceiling = 14732
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

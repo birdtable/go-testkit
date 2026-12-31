@@ -277,17 +277,25 @@ func TestATestkitFolderMadeFirstHoldsTheLooksPlace(t *testing.T) {
 	Links(t)
 	for name, first := range map[string]func(testing.TB){
 		"Link": func(tb testing.TB) {
+			tb.Helper()
 			Link(tb, "target", filepath.Join(t.TempDir(), "link"))
 		},
 		"Links": Links,
 		"HardLink": func(tb testing.TB) {
+			tb.Helper()
 			dir := t.TempDir()
 			shut(t, create(t, filepath.Join(dir, "target")))
 			HardLink(tb, filepath.Join(dir, "target"), filepath.Join(dir, "link"))
 		},
-		"KeepsModes": func(tb testing.TB) { KeepsModes(tb) },
-		"HoldRead":   func(tb testing.TB) { HoldRead(tb) },
-		"Isolated":   Isolated,
+		"KeepsModes": func(tb testing.TB) {
+			tb.Helper()
+			KeepsModes(tb)
+		},
+		"HoldRead": func(tb testing.TB) {
+			tb.Helper()
+			HoldRead(tb)
+		},
+		"Isolated": Isolated,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

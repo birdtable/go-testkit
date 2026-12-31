@@ -34,9 +34,10 @@ func NoOpenFiles(t testing.TB, dir string) {
 // one place, set by the first of them, so TempDir looks once a test, over every folder it gave t, at
 // the place of t's first folder from testkit: TempDir's, or one that Link, Links, HardLink, HoldRead,
 // KeepsModes, Modes or Isolated makes for itself. A close registered after that folder runs first, so
-// it counts. The one limit: after a plain t.TempDir the look comes earlier than the removal, and a
-// close registered between the two is not seen, so use TempDir for all of a test's folders. A t that
-// cannot be a map's key gets a look of its own for each folder, at that call. It sees what
+// it counts. Two limits: after a plain t.TempDir the look comes earlier than the removal, and a
+// close registered between the two is not seen, so use TempDir for all of a test's folders. A
+// testing.TB that wraps t counts as another test, so ask for all of a test's folders by the same one.
+// A t that cannot be a map's key gets a look of its own for each folder, at that call. It sees what
 // NoOpenFiles sees and no more.
 func TempDir(t testing.TB) string {
 	t.Helper()
@@ -70,7 +71,10 @@ var looks = struct { //nolint:gochecknoglobals // one look a test, whichever cal
 }{of: map[testing.TB]*look{}}
 
 // keyed is whether t can be a map's key: one that cannot would panic there.
-func keyed(t testing.TB) bool { return reflect.ValueOf(t).Comparable() }
+func keyed(t testing.TB) bool {
+	t.Helper()
+	return reflect.ValueOf(t).Comparable()
+}
 
 // lookAtEnd adds dirs to t's look, and registers the look where t has none to come. It registers
 // under the lock, so no call returns before the look has its place.
@@ -94,6 +98,7 @@ func lookAtEnd(t testing.TB, dirs ...string) {
 
 // end takes l out of looks, so a later call starts a new one, and is the folders to look at.
 func (l *look) end(t testing.TB) []string {
+	t.Helper()
 	looks.Lock()
 	defer looks.Unlock()
 	if looks.of[t] == l {
