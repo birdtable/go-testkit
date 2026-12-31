@@ -523,7 +523,10 @@ import (
 // Raised by 71 to 14594, by measure, for SetTemp, which sets every temp name of a test (settemp.go,
 // 24), and for Link's look at the end of a test for a folder made after its link (link.go, 47). 14594
 // is 0.5% over 14523.
-const Ceiling = 14594
+//
+// Raised by 12 to 14606, by measure, for TempDir, a temp folder with NoOpenFiles on it (openfiles.go,
+// 11), and a line of Link's doc (link.go, 1). 14606 is 0.6% over v0.20.0's 14523.
+const Ceiling = 14606
 
 // Count is one module's size: its folder from the repository's top, "." for the root module, and
 // its lines.

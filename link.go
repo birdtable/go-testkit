@@ -32,7 +32,8 @@ func Links(t testing.TB) {
 // is not there, which does not work once a folder has that name. So where nothing is at the target
 // when the link is made, Link looks again when t ends, and a folder there then fails t, on every
 // system. A link to nothing, or to a file made later, passes. A folder that was made and removed
-// again before that look, by the test or by a cleanup registered after this call, is not seen.
+// again before that look, by the test or by a cleanup registered after this call, is not seen. The look is for the
+// target alone, so a link that was removed before its folder was made fails t too.
 func Link(t testing.TB, target, link string) {
 	t.Helper()
 	plant(t, probeLinks(t.TempDir()), target, link)
