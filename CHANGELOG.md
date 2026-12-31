@@ -13,7 +13,7 @@ Four names are new. `testkit.SetTemp(t, dir)` sets `TMPDIR`, `TMP` and `TEMP`, s
 
 No name is removed or moved, and no signature changes since v0.20.0. go.mod is unchanged, and the root's go.mod still requires nothing. `fake` and the root still import the standard library only. contain, taskfile and gate have not changed since contain/v0.1.6, taskfile/v0.1.4 and gate/v0.1.0, so none takes a tag.
 
-The tagged tree is 14,727 non-test Go lines outside `internal/` (`task size`), at its ceiling of 14,727, which rose by 204 from v0.20.0's 14,523 for the five changes.
+The tagged tree is 14,732 non-test Go lines outside `internal/` (`task size`), at its ceiling of 14,732, which rose by 209 from v0.20.0's 14,523 for the five changes.
 
 ### Added
 * testkit: `SetTemp(t, dir)` sets `TMPDIR`, `TMP` and `TEMP` to `dir` until the test ends, through `t.Setenv`. It makes no folder.
