@@ -231,3 +231,22 @@ func TestAFolderThatIsGoneReportsNothingAndOneThatCannotBeReadFails(t *testing.T
 		t.Errorf("a descriptor list that is not there: %v, %v; want the listing's error and nothing held", held, err)
 	}
 }
+
+// A file left open in TempDir's folder is reported by its path, with no other call, and once it is
+// closed nothing is.
+//
+// What it costs when this fails: a test that leaks a handle in its temp folder passes on Linux and
+// macOS and is red on Windows alone.
+func TestAFileLeftOpenInTempDirsFolderIsReported(t *testing.T) {
+	t.Parallel()
+	e := ends(t)
+	left := create(t, filepath.Join(TempDir(e), "left"))
+	want := left.Name() + " is still open when its test ends"
+	if got := e.atEnd(); !strings.Contains(got, want) || stillOpen(got) != 1 {
+		t.Errorf("with %s left open, want the one report that says %q:\n%s", left.Name(), want, got)
+	}
+	shut(t, left)
+	if got := e.atEnd(); got != "" {
+		t.Errorf("with the file closed, want nothing:\n%s", got)
+	}
+}

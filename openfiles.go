@@ -24,3 +24,14 @@ func NoOpenFiles(t testing.TB, dir string) {
 		reportOpen(t, dir)
 	})
 }
+
+// TempDir is t.TempDir with NoOpenFiles on it: a new folder, removed with t, that fails t when this
+// process still holds a file or folder open under it as t ends. On Linux and macOS, where the removal
+// of such a folder succeeds, this is how a test finds what Windows would refuse to remove. It sees
+// what NoOpenFiles sees and no more.
+func TempDir(t testing.TB) string {
+	t.Helper()
+	dir := t.TempDir()
+	NoOpenFiles(t, dir)
+	return dir
+}
