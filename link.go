@@ -1,6 +1,9 @@
 package testkit
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,6 +27,12 @@ func Links(t testing.TB) {
 // Link plants a symbolic link at link whose text is target, as os.Symlink does, for t. On a system that
 // refuses this account a link it skips t with NoLinks; a link the system makes for the probe but not
 // for t fails t. It is the one place a test makes a link.
+//
+// A target that is a folder must be there before its link: Windows makes a file link to a target that
+// is not there, which does not work once a folder has that name. So where nothing is at the target
+// when the link is made, Link looks again when t ends, and a folder there then fails t, on every
+// system. A link to nothing, or to a file made later, passes. A folder that was made and removed
+// again before that look, by the test or by a cleanup registered after this call, is not seen.
 func Link(t testing.TB, target, link string) {
 	t.Helper()
 	plant(t, probeLinks(t.TempDir()), target, link)
@@ -46,7 +55,45 @@ func skipRefused(t testing.TB, refused error) {
 func plant(t testing.TB, refused error, target, link string) {
 	t.Helper()
 	skipRefused(t, refused)
+	// Looked for before the link is made, so a target that leads through the link itself is not there.
+	at, err := targetPath(target, link)
+	if err != nil {
+		t.Fatalf("the link %s could not be planted: %v", link, err)
+	}
+	_, err = os.Stat(at)
+	missing := errors.Is(err, fs.ErrNotExist)
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatalf("the link %s could not be planted: %v", link, err)
 	}
+	if !missing {
+		return
+	}
+	t.Cleanup(func() {
+		if fi, err := os.Stat(at); err == nil && fi.IsDir() {
+			t.Errorf("testkit: the link %s was made before its target %s, which is a folder now: make the target first", link, at)
+		}
+	})
+}
+
+// targetPath is where the text target of a link at link leads, as os.Symlink reads it to pick the
+// kind of link on Windows: a relative text from the link's own folder, and there a text that starts
+// with a separator from the link's volume. It does not shorten a "..", which after a linked folder
+// is not the folder before it, and it is absolute, so a later change of working folder moves nothing.
+func targetPath(target, link string) (string, error) {
+	at := target
+	if !filepath.IsAbs(target) {
+		dir, _ := filepath.Split(link)
+		if target != "" && os.IsPathSeparator(target[0]) {
+			dir = filepath.VolumeName(link)
+		}
+		at = dir + target
+	}
+	if filepath.IsAbs(at) {
+		return at, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("the working folder could not be read: %w", err)
+	}
+	return wd + string(os.PathSeparator) + at, nil
 }
