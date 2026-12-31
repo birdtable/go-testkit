@@ -61,7 +61,7 @@ packages:
     tests-may: [., internal/signalguard]
   - path: internal/contract
     role: leaf
-    job: each module's api/contract.txt, and the README's quick start, held in a test no package imports
+    job: each module's api/contract.txt, and the README's quick start and example links, held in a test no package imports
     may: []
     tests-may: [., internal/signalguard]
   - path: internal/link
@@ -76,7 +76,7 @@ packages:
     tests-may: [., internal/signalguard]
   - path: internal/example/quickstart
     role: example
-    job: the README's quick starts, a TestMain that calls Main and one test for each of testkit, canary, sizecap and fake, compiled and run as written
+    job: the README's quick start and linked examples, a TestMain that calls Main and one test for each of testkit, canary, sizecap and fake, compiled and run as written
     may: []
     tests-may: [., canary, fake, sizecap, internal/signalguard]
   - path: internal/example/secondconsumer

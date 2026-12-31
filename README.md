@@ -16,16 +16,13 @@ Go tests that can't see your home folder, your git settings or the tokens in you
 
 ## Features
 
-- One call in `TestMain` gives every test, and every program it starts, a clean environment: its own home, temp folder and git config, and only the variables you let through.
-- Give one child program folders of its own by what they hold (settings, state, cache and so on) with `ChildEnv`, whatever variables name them on the system. Two calls play two machines.
-- Plant fake secrets and fail the test if one shows up in a file, a SQLite file, a zip, a log or a returned error, raw or encoded as hex, base64, URL escapes or UTF-16. The failure never prints the value.
-- Hold your tests, and every process they start, to loopback with `NoNetwork`. The system enforces it (the macOS sandbox, a Linux network namespace), and it's checked before any test runs.
-- Stand-in programs instead of shell scripts: they behave the same on every system and never outlive the test.
-- Start a program you built, or one installed on disk, as a process tree that ends with the test, at its timeout or before the test's deadline: nothing it started is left running.
-- Split a package's slow tests among several processes with `Shards`, when they change the environment or the working folder and so can't run in parallel. It still reads as one `go test` run, with one timeout.
-- Prove a parser's size cap at its exact edge, in bounded memory, for any format.
-- Catch leaked goroutines, leaked open files, and a blocked dial your code swallowed.
-- The root module uses the standard library only.
+- One call in `TestMain` gives every test, and every program it starts, a clean home, temp folder and git config.
+- Fake secrets that fail the test if one shows up in a file, a zip, a log or an error, raw or encoded.
+- No network but loopback, held by the system itself on macOS and Linux.
+- Stand-in programs in place of shell scripts, the same on every system.
+- Programs a test starts with `Build` or `Program` end with it, and so does everything they started.
+- Leaked goroutines, files left open and hidden network dials fail the tests.
+- A parser's size cap, proved at its exact edge.
 
 ## Install
 
@@ -71,103 +68,7 @@ func TestTheEnvironmentIsTheRunsOwn(t *testing.T) {
 Need a variable through? Pass `testkit.Keep("MY_VAR")` to `Main`. To be sure no package forgets
 `Main`, add one test at the module's root that calls `testkit.RequireMain(t)`.
 
-Check that a secret stays out of your logs and errors, with `canary`:
-
-```go
-package quickstart_test
-
-import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"testing"
-
-	"github.com/birdtable/go-testkit/canary"
-)
-
-// signIn stands in for your code, which must keep the token out of its log and its errors.
-func signIn(dir, token string) error {
-	line := fmt.Sprintf("signing in with a token of %d bytes\n", len(token))
-	if err := os.WriteFile(filepath.Join(dir, "app.log"), []byte(line), 0o600); err != nil {
-		return fmt.Errorf("writing the log: %w", err)
-	}
-	return errors.New("sign-in failed")
-}
-
-// The token reaches no file under the app's folder, and not the error it returns.
-func TestTheTokenStaysOutOfTheLogAndTheError(t *testing.T) {
-	t.Parallel()
-	secrets := canary.New(t, "token")
-	dir := t.TempDir()
-	err := signIn(dir, secrets.Get("token"))
-	secrets.Files(dir)
-	secrets.Value("signIn's error", err)
-}
-```
-
-Prove a parser's size cap, with `sizecap`:
-
-```go
-package quickstart_test
-
-import (
-	"errors"
-	"fmt"
-	"io"
-	"testing"
-
-	"github.com/birdtable/go-testkit/sizecap"
-)
-
-// A parse capped at 64 KiB takes exactly 64 KiB, and rejects a byte more with its own error.
-func TestTheParseTakesItsCapAndRejectsAByteMore(t *testing.T) {
-	t.Parallel()
-	const maxSize = 64 << 10
-	errTooBig := errors.New("input over 64 KiB")
-	parse := func(r io.Reader) error { // your parser
-		b, err := io.ReadAll(io.LimitReader(r, maxSize+1))
-		if err != nil {
-			return fmt.Errorf("reading the input: %w", err)
-		}
-		if len(b) > maxSize {
-			return errTooBig
-		}
-		return nil
-	}
-	sizecap.Prove(t, maxSize, errTooBig, parse)
-}
-```
-
-Put a stand-in where your code expects a real program, with `fake`:
-
-```go
-package quickstart_test
-
-import (
-	"errors"
-	"os/exec"
-	"testing"
-
-	"github.com/birdtable/go-testkit/fake"
-)
-
-// A stand-in for a program your code runs: it prints its arguments and exits 3, on every system.
-func TestAStandInDoesWhatItsStepsSay(t *testing.T) {
-	t.Parallel()
-	tool := fake.Program(t, t.TempDir(), "tool", fake.PrintArgs(), fake.Exit(3))
-
-	cmd := exec.CommandContext(t.Context(), tool, "deploy", "--dry-run") //nolint:gosec // G204: the stand-in this test placed
-	out, err := cmd.Output()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
-		t.Fatalf("tool ended with %v, want exit status 3", err)
-	}
-	if string(out) != "deploy\n--dry-run\n" {
-		t.Errorf("tool printed %q, want its arguments, one to a line", out)
-	}
-}
-```
+For more, see the tests for [`canary`](internal/example/quickstart/canary_test.go), [`sizecap`](internal/example/quickstart/sizecap_test.go) and [`fake`](internal/example/quickstart/fake_test.go).
 
 Keep the network out with `testkit.Main(m, testkit.NoNetwork())`. A dial to anything but loopback
 then fails with an error that names the address, and an `httptest` server still works.
@@ -176,7 +77,7 @@ then fails with an error that names the address, and an `httptest` server still 
 
 | Package | What it does |
 |---|---|
-| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), a split of the tests among child processes (`Shards`), and plants and probes for what a system won't allow (`Link`, `HardLink`, `Modes`, `Socket`). |
+| [`testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit) | Runs a package's tests in an environment of their own, with checks for leaked goroutines (`NoLeaks`), open files (`NoOpenFiles`) and dials (`Dials`, `NoNetwork`), a bounded rerun of the test binary (`Rerun`, and `RerunKillAt`, which kills it and its children at a line it prints, to test what a crash leaves behind), a child program's own folders (`ChildEnv`), a split of the tests among child processes (`Shards`), and plants and probes for what a system won't allow (`Link`, `HardLink`, `Modes`, `Socket`). |
 | [`canary`](https://pkg.go.dev/github.com/birdtable/go-testkit/canary) | Plants fake secrets and fails the test if one reaches a file, a zip, a stream or a returned value. |
 | [`sizecap`](https://pkg.go.dev/github.com/birdtable/go-testkit/sizecap) | Proves a parser takes exactly its cap and rejects one byte more. |
 | [`fake`](https://pkg.go.dev/github.com/birdtable/go-testkit/fake) | Builds a stand-in program that prints, writes, runs and exits as told. |
