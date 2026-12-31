@@ -21,12 +21,12 @@ const refusesLinks = "this system refuses this account a symbolic link (on Windo
 // as passed.
 func Links(t testing.TB) {
 	t.Helper()
-	skipRefused(t, probeLinks(t.TempDir()))
+	skipRefused(t, probeLinks(ownDir(t)))
 }
 
 // Link plants a symbolic link at link whose text is target, as os.Symlink does, for t. On a system that
 // refuses this account a link it skips t with NoLinks; a link the system makes for the probe but not
-// for t fails t. It is the one place a test makes a link.
+// for t fails t. It is the one place a test makes a symbolic link.
 //
 // A target that is a folder must be there before its link: Windows makes a file link to a target that
 // is not there, which does not work once a folder has that name. So where nothing is at the target
@@ -36,7 +36,7 @@ func Links(t testing.TB) {
 // look is for the target alone, so a link that was removed before its folder was made fails t too.
 func Link(t testing.TB, target, link string) {
 	t.Helper()
-	plant(t, probeLinks(t.TempDir()), target, link)
+	plant(t, probeLinks(ownDir(t)), target, link)
 }
 
 // noHardLinks is the message of a test skipped for a hard link.
@@ -50,7 +50,7 @@ const noHardLinks = "not measured: this system or its temp folder's disk refuses
 // behind it, and Linux and Windows the symbolic link, so one test would be two different tests.
 func HardLink(t testing.TB, target, link string) {
 	t.Helper()
-	plantHard(t, probeHardLinks(t, t.TempDir()), target, link)
+	plantHard(t, probeHardLinks(t, ownDir(t)), target, link)
 }
 
 // probeHardLinks makes a file and one hard link to it in dir, a temp folder of the test's own, and is
