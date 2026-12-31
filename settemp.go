@@ -1,6 +1,8 @@
 package testkit
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/birdtable/go-testkit/internal/homevars"
@@ -21,4 +23,13 @@ func SetTemp(t testing.TB, dir string) {
 			t.Setenv(name, dir)
 		}
 	}
+}
+
+// SystemTemp is the temp folder of the test process, os.TempDir through filepath.Clean. os.TempDir
+// gives TMPDIR as it stands, which on macOS ends in a slash, so a test that looks for the folder in
+// an output misses it where the output names it without one. After SetTemp it is the folder that one
+// set, cleaned. It makes nothing. It reads no link, so on macOS it may be under /var where another
+// path to the same folder says /private/var.
+func SystemTemp() string {
+	return filepath.Clean(os.TempDir())
 }
